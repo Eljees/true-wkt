@@ -1,0 +1,30 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+
+[*.py]
+indent_size = 4
+max_line_length = 88
+
+# Markdown prose wraps at 88 columns too, but there is no max_line_length for it,
+# because editors that read it (e.g., Vim and Neovim) hard-wrap every line as it
+# is typed, table rows included, which breaks the table.
+
+# uv indents by 4 when it edits pyproject.toml.
+[*.toml]
+indent_size = 4
+
+[*.{yaml,yml,json}]
+indent_size = 2
+
+# .gitignore's macOS Icon entry ends with two carriage returns that are part
+# of the file name, so leave its line endings and trailing whitespace alone,
+# as the whitespace hooks in .pre-commit-config.yaml do.
+[.gitignore]
+end_of_line = unset
+trim_trailing_whitespace = unset

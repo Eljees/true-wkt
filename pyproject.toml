@@ -1,0 +1,118 @@
+[project]
+name = "true-wkt"
+version = "0.1.0"
+description = "Read Well-Known Text (WKT) geometries as OGC 06-103r4 defines them."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Chuck Daniels" }
+]
+requires-python = ">=3.11"
+keywords = ["geometry", "geospatial", "ogc", "parser", "well-known-text", "wkt"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Scientific/Engineering :: GIS",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/chuckwondo/true-wkt"
+Issues = "https://github.com/chuckwondo/true-wkt/issues"
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.40.2",
+    "coverage>=7.17.5",
+    "mypy>=2.4.1",
+    "prek>=0.5.11",
+    "pyrefly>=1.5.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+    "ty>=0.0.108",
+    "validate-pyproject[all]>=0.27",
+]
+
+[tool.basedpyright]
+include = ["scripts", "src", "tests"]
+reportUnnecessaryTypeIgnoreComment = "error"
+typeCheckingMode = "strict"
+
+[tool.coverage.run]
+branch = true
+source = ["true_wkt"]
+
+[tool.coverage.report]
+# Each exhaustive `match` ends with an `assert_never` arm, which never runs.
+exclude_also = ['assert_never\(']
+show_missing = true
+
+[tool.mypy]
+files = ["scripts", "src", "tests"]
+strict = true
+
+[tool.pyrefly]
+preset = "strict"
+project_includes = ["scripts", "src", "tests"]
+search_path = ["src", "tests"]
+
+[tool.pytest.ini_options]
+addopts = ["--doctest-modules", "--strict-markers"]
+doctest_optionflags = ["NORMALIZE_WHITESPACE"]
+filterwarnings = ["error"]
+testpaths = ["scripts", "src", "tests"]
+xfail_strict = true
+
+[tool.ruff]
+# ruff's default `include` covers `*.md`, so a bare `ruff format` would reformat
+# the Python in Markdown code blocks, which the ruff hooks never see, because
+# they pass only Python files. Excluding `*.md` keeps a bare `ruff check` or
+# `ruff format` in agreement with the hooks on a clean tree.
+extend-exclude = ["docs", "*.md"]
+# An exclude applies only to files that ruff finds itself, and the hooks pass
+# paths, so `force-exclude` makes both excludes hold however ruff is called.
+force-exclude = true
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+extend-select = ["B", "D2", "D3", "D4", "E501", "I", "INP", "RUF", "T10", "UP"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ty.rules]
+unused-ignore-comment = "error"
+
+[tool.ty.src]
+include = ["scripts", "src", "tests"]
+
+[tool.uv]
+# The 7-day window of ADR-0004, the same as the Dependabot cooldowns in
+# .github/dependabot.yml and `update.cooldown_days` in .pre-commit-config.yaml.
+# Set it here rather than with `--exclude-newer`, because uv records it in
+# uv.lock, so a flag would make every later `uv lock --check` without it fail.
+# The same goes for `exclude-newer-package`, ADR-0004's escape hatch for a
+# security fix.
+exclude-newer = "7 days"
+# uv 0.12.22 is the first release that writes uv.lock with `revision = 5`. An
+# older uv still reads that file, but whenever it re-locks it writes a lower
+# revision, so the value would flip with whichever uv locked last. Raise this
+# floor when a uv release raises the revision again. CI installs the newest uv
+# that its pinned setup-uv release knows (`version: latest-known`), and the
+# `uv-lock` hook pins a uv release, so both must satisfy this floor.
+required-version = ">=0.12.22"

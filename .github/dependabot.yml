@@ -1,0 +1,57 @@
+# Dependabot: each week, opens grouped pull requests that update the GitHub
+# Actions pins, uv.lock, and the prek hook revs. A cooldown holds back
+# brand-new releases (see the github-actions ecosystem's cooldown note).
+#
+# No group sets `applies-to: security-updates`, and the repository's "Grouped
+# security updates" setting stays off, so each security fix gets its own pull
+# request. While a grouped security pull request is open, Dependabot defers
+# fixes for packages outside it (developmentseed/titiler-cmr#328). A group
+# without `applies-to` applies only to version updates.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # ADR-0004's 7-day window: the cooldowns-must-match hook keeps it equal to
+    # `exclude-newer` in pyproject.toml and `update.cooldown_days` in
+    # .pre-commit-config.yaml. Only `default-days` applies here, because the
+    # github-actions ecosystem does not support the `semver-*-days` keys.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: uv
+    directory: /
+    # Update uv.lock only, never the lower bounds in pyproject.toml (ADR-0004).
+    # Version updates leave some uv.lock entries stale, which refresh-lock.yml
+    # re-locks, and allowing every dependency type would cover only some of
+    # them (the indirect dependencies), so `allow` keeps its default.
+    versioning-strategy: lockfile-only
+    schedule:
+      interval: weekly
+    # See the github-actions ecosystem's cooldown note. uv applies
+    # `exclude-newer` to Dependabot's runs too, so with a shorter cooldown here,
+    # Dependabot targets releases that uv refuses, and its job errors instead of
+    # opening a pull request for that package.
+    cooldown:
+      default-days: 7
+    groups:
+      dev-dependencies:
+        dependency-type: development
+
+  # Dependabot rewrites each remote hook's `rev` SHA and its `# frozen:` tag
+  # comment, and skips the `repo: local` and `repo: builtin` hooks, which have
+  # no rev. The rev-must-be-sha hook rejects a tag rev.
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+    # See the github-actions ecosystem's cooldown note.
+    cooldown:
+      default-days: 7
+    groups:
+      hooks:
+        patterns: ["*"]

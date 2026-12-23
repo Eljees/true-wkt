@@ -1,0 +1,129 @@
+# Monthly lock refresh: re-lock every dependency to the newest release allowed,
+# and open a pull request when uv.lock changes, or update the one already open.
+# The `highest` legs of ci.yml's `test` job install exactly what uv.lock
+# contains (`uv sync --locked`), so each refresh brings them up to the releases
+# a fresh install of this library gets, apart from those still inside the
+# `exclude-newer` cooldown in pyproject.toml.
+#
+# Dependabot's weekly version updates (configured in dependabot.yml) leave the
+# following uv.lock entries stale:
+#
+# - Indirect dependencies (packages in uv.lock that pyproject.toml does not
+#   list), which Dependabot skips unless dependabot.yml allows them.
+# - Any package whose newest release requires a newer Python than the oldest
+#   supported one. Dependabot finds nothing newer for the oldest Python, so it
+#   does not update the package for any Python, even where uv.lock has a
+#   separate entry for the newer ones.
+#
+# This workflow updates those entries too, because `uv lock --upgrade`
+# re-resolves every entry in uv.lock, separately for each Python range where
+# the newest releases differ.
+#
+# Requires the repository setting "Allow GitHub Actions to create and approve
+# pull requests". GitHub holds the CI runs of a pull request that a workflow
+# opens or updates with GITHUB_TOKEN until someone with write access approves
+# them, so approve them on the pull request (see
+# https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs).
+name: Refresh uv.lock
+
+on:
+  schedule:
+    # 06:17 UTC on the first of each month. GitHub delays scheduled runs at the
+    # start of each hour, and under load drops some, so not minute 0.
+    - cron: "17 6 1 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# One refresh at a time, so a dispatch that overlaps the monthly run waits
+# for it instead of racing it to push the branch and open the pull request.
+concurrency:
+  group: refresh-lock
+  cancel-in-progress: false
+
+jobs:
+  # This job runs `uv lock --upgrade`, which picks the newest allowed version of
+  # every dependency and writes uv.lock. --no-build keeps uv from running any
+  # package's build code, and as a second guard this job holds only read
+  # access. The job that holds write access never runs uv, and only commits the
+  # uv.lock this job uploads. Jobs run on separate runners, so nothing that runs
+  # here can reach the write token. Steps within one job share a runner, so code
+  # from an earlier step could reach a token scoped to a later one.
+  lock:
+    # Only main is refreshed. A dispatch from another branch skips both jobs.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # `latest-known` installs the newest uv whose checksums this setup-uv
+      # release bundles, so uv changes only when Dependabot bumps setup-uv.
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+      - name: Re-lock every dependency
+        run: uv lock --upgrade --no-build --quiet
+      - name: Upload the lock
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: uv-lock
+          path: uv.lock
+
+  pull-request:
+    needs: lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Unpack outside the checkout and copy in only uv.lock, so a tampered
+      # artifact cannot plant other files (e.g., .git/config) where git runs
+      # with the write token.
+      - name: Download the lock
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: uv-lock
+          path: ${{ runner.temp }}/uv-lock
+      # Each run rebuilds the lock from main and force-pushes it to the same
+      # branch, so an open refresh pull request is updated in place instead of
+      # being joined by a second one. When main's uv.lock already matches a
+      # fresh refresh, an open refresh pull request has nothing left to change,
+      # so it is closed and its branch deleted. `--head` matches a branch of
+      # that name in any repository, so `--app github-actions` keeps a fork's
+      # pull request from counting as this workflow's.
+      - name: Open, update, or close the refresh pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$RUNNER_TEMP/uv-lock/uv.lock" uv.lock
+          pr=$(gh pr list --head refresh-lock --app github-actions --state open \
+            --json number --jq '.[0].number // empty')
+          gh auth setup-git
+          if git diff --quiet -- uv.lock; then
+            if [ -n "$pr" ]; then
+              gh pr close "$pr" --comment "main's uv.lock already matches a fresh refresh."
+              # The branch can already be gone, e.g., deleted by hand.
+              git ls-remote --exit-code --heads origin refresh-lock >/dev/null &&
+                git push origin --delete refresh-lock
+            fi
+            exit 0
+          fi
+          git switch -c refresh-lock
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Refresh uv.lock" -- uv.lock
+          git push --force origin refresh-lock
+          [ -z "$pr" ] || exit 0
+          gh pr create --head refresh-lock --title "Refresh uv.lock" \
+            --body "Monthly uv lock --upgrade. CI waits until someone with write access approves this pull request's workflow runs. If uv.lock conflicts with main, run the Refresh uv.lock workflow again (gh workflow run refresh-lock.yml) to rebuild this pull request from main."

@@ -1,0 +1,28 @@
+# Reviews dependency manifest changes in a pull request and blocks it when the
+# change would add a dependency whose known vulnerabilities meet the configured
+# severity threshold, before merge. Complements Dependabot (which patches
+# existing dependencies) by guarding the inbound diff.
+name: Dependency review
+
+on: [pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The Dependency Review API is free on public repos but requires GitHub
+    # Advanced Security on private ones (not available on a personal private
+    # repo). Skip it while the repo is private. It runs once the repo is public.
+    if: ${{ !github.event.repository.private }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high

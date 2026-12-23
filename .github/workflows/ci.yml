@@ -1,0 +1,285 @@
+# Continuous integration on each push to main and each pull request: run the
+# prek hooks once; type-check and run the tests on every supported Python; run
+# the tests at the dependency lower bounds; and report coverage.
+#
+# Every setup-uv step sets `version: latest-known`, which installs the newest uv
+# whose checksums the pinned setup-uv release bundles, so uv changes only when
+# Dependabot bumps setup-uv, after its cooldown.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels its older run, but each push to main
+# gets its own group, so a merge never cancels the run of the merge before it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+# Each job's `uv sync` step alone decides what is installed. Without this, a
+# bare `uv run` syncs first, which brings back the default groups after a
+# partial sync and re-resolves a lowest-direct install. A job that skips its
+# sync step fails on a missing module instead.
+env:
+  UV_NO_SYNC: "1"
+
+jobs:
+  # Single source of truth for the Python matrix: derive it from the
+  # `Programming Language :: Python :: 3.x` classifiers in pyproject.toml so the
+  # typecheck and test jobs cannot drift from the project's declared support.
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      python-versions: ${{ steps.derive.outputs.python-versions }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Derive Python versions from pyproject classifiers
+        id: derive
+        shell: python
+        run: |
+          import json
+          import os
+          import pathlib
+          import re
+          import sys
+          import tomllib
+
+          pyproject = tomllib.loads(pathlib.Path("pyproject.toml").read_text())
+          classifier_prefix = "Programming Language :: Python :: "
+          python_versions = sorted(
+              (
+                  classifier.removeprefix(classifier_prefix)
+                  for classifier in pyproject["project"]["classifiers"]
+                  if classifier.startswith(classifier_prefix)
+                  and re.fullmatch(r"3\.\d+", classifier.removeprefix(classifier_prefix))
+              ),
+              key=lambda version: tuple(int(part) for part in version.split(".")),
+          )
+
+          # The test job runs python-versions[0] as the floor that ADR-0003 promises
+          # CI tests, so it must be the floor of requires-python.
+          requires_python = pyproject["project"]["requires-python"]
+          floor = re.match(r">=\s*(3\.\d+)", requires_python)
+
+          if floor is None or floor[1] != python_versions[0]:
+              sys.exit(
+                  f"The oldest classifier, {python_versions[0]}, is not the floor of"
+                  f" requires-python {requires_python!r} (ADR-0003)"
+              )
+
+          # ADR-0003 promises CI on every Python from the floor to the newest release.
+          minors = [int(version.removeprefix("3.")) for version in python_versions]
+
+          if minors != list(range(minors[0], minors[-1] + 1)):
+              sys.exit(f"The classifiers skip a Python version: {python_versions} (ADR-0003)")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as github_output:
+              github_output.write(f"python-versions={json.dumps(python_versions)}\n")
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+      # ADR-0003 promises CI on every Python from the floor to the newest
+      # release, and the matrix follows the classifiers, so a final CPython
+      # newer than the newest classifier means a classifier is missing. This
+      # warns without failing, because adding one is a deliberate change.
+      # `uv python list` takes no `--quiet`, which would empty its output.
+      - name: Warn when a newer CPython is out
+        continue-on-error: true
+        shell: python
+        env:
+          PYTHON_VERSIONS: ${{ steps.derive.outputs.python-versions }}
+        run: |
+          import json
+          import os
+          import re
+          import subprocess
+
+          listing = subprocess.run(
+              "uv python list --all-versions --only-downloads --output-format json".split(),
+              check=True,
+              capture_output=True,
+              text=True,
+          ).stdout
+
+          released = [
+              (download["version_parts"]["major"], download["version_parts"]["minor"])
+              for download in json.loads(listing)
+              if download["implementation"] == "cpython"
+              and re.fullmatch(r"\d+\.\d+\.\d+", download["version"])
+          ]
+          classified = [
+              tuple(int(part) for part in version.split("."))
+              for version in json.loads(os.environ["PYTHON_VERSIONS"])
+          ]
+
+          newest_released, newest_classified = max(released), max(classified)
+
+          if newest_released > newest_classified:
+              released_name = ".".join(map(str, newest_released))
+              classified_name = ".".join(map(str, newest_classified))
+              print(
+                  f"::warning::CPython {released_name} is out, but the classifiers stop at"
+                  f" {classified_name} (ADR-0003)"
+              )
+
+  # Run every prek hook, so CI enforces the checks that a contributor runs
+  # locally, defined once in .pre-commit-config.yaml. Backstops anyone who
+  # commits with --no-verify.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Every commit, for the gitleaks-history hook.
+          fetch-depth: 0
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked --quiet
+      - name: Run the prek hooks
+        run: uv run --quiet prek run --all-files --show-diff-on-failure
+      # Without a token, zizmor runs offline and skips the audits that query
+      # GitHub (e.g., known-vulnerable-actions, ref-version-mismatch). Only this
+      # step gets the token, because the step above runs every hook.
+      - name: Audit the workflows with zizmor's online checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --quiet prek run zizmor --all-files
+      - name: Scan every commit for secrets
+        run: uv run --quiet prek run --hook-stage manual gitleaks-history --all-files
+
+  # Type-check on every supported Python. mypy, basedpyright, and pyrefly block,
+  # and ty informs (continue-on-error).
+  typecheck:
+    needs: config
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ${{ fromJSON(needs.config.outputs.python-versions) }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up uv and Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked --quiet
+      - name: Type-check (mypy)
+        run: uv run --quiet mypy
+      - name: Type-check (basedpyright)
+        run: uv run --quiet basedpyright
+      - name: Type-check (pyrefly)
+        run: uv run --quiet pyrefly check
+      # Without --python-version, ty checks every leg with the minimum of
+      # requires-python, not the leg's Python.
+      - name: Type-check (ty, informational)
+        continue-on-error: true
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
+        run: uv run --quiet ty check --python-version "$PYTHON_VERSION"
+
+  # Test both ends of the dependency range (ADR-0004): `highest` (the lockfile)
+  # on every supported Python, and one `lowest-direct` job (the lower bounds of
+  # the direct dependencies) on python-versions[0]. Both block. If lowest-direct
+  # fails, raise that lower bound or make the code work with it.
+  test:
+    needs: config
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ${{ fromJSON(needs.config.outputs.python-versions) }}
+        resolution: [highest]
+        # Add a single lowest-direct job on python-versions[0], which ADR-0004
+        # explains rather than crossing it with the full matrix.
+        include:
+          - python-version: ${{ fromJSON(needs.config.outputs.python-versions)[0] }}
+            resolution: lowest-direct
+    # Every uv command in a matrix job resolves in that job's mode, not the
+    # install alone, so no later uv command can replace the lower bounds with
+    # the newest releases. UV_NO_SYNC (top of this file) also stops `uv run`
+    # from syncing at all.
+    env:
+      UV_RESOLUTION: ${{ matrix.resolution }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up uv and Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+          # Namespace the cache per resolution so the highest and lowest-direct
+          # jobs (same Python, different resolved dependencies) don't derive an
+          # identical key and race to save it.
+          cache-suffix: ${{ matrix.resolution }}
+      # The lowest-direct job re-resolves, so it cannot use `--locked` (uv
+      # ignores the lockfile when the resolution mode changes), and the two ends
+      # need distinct install commands.
+      - name: Install dependencies (highest, from lockfile)
+        if: matrix.resolution == 'highest'
+        run: uv sync --locked --quiet
+      - name: Install dependencies (lowest-direct lower bounds)
+        if: matrix.resolution == 'lowest-direct'
+        run: uv sync --quiet
+      # The lowest-direct sync rewrites uv.lock, so no committed file records
+      # the versions this job tests.
+      - name: List the locked direct dependency versions
+        if: matrix.resolution == 'lowest-direct'
+        run: uv tree --frozen --depth 1 --quiet
+      - name: Run tests (pytest)
+        run: uv run --quiet coverage run -m pytest
+      # Coverage from one leg, the lockfile on the oldest supported Python, so
+      # there is one number. The text report goes to the job log, and a
+      # Markdown table to the run's summary page.
+      - name: Report coverage
+        if: matrix.resolution == 'highest' && matrix.python-version == fromJSON(needs.config.outputs.python-versions)[0]
+        run: |
+          uv run --quiet coverage report
+          uv run --quiet coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+
+  # Single stable status check for branch protection to require. `typecheck`
+  # and `test` are matrix jobs, so each Python version reports its own
+  # separately named check (e.g., "typecheck (3.12)"); since the matrix is
+  # derived from pyproject.toml classifiers, those names drift whenever the
+  # supported Python range changes, which would otherwise require updating
+  # branch protection by hand. This job depends on every other job and is the
+  # only one branch protection needs to know about.
+  required-checks:
+    name: Required checks
+    if: always()
+    needs: [config, checks, typecheck, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail if any required job did not succeed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1

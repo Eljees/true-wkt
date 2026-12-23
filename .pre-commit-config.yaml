@@ -1,0 +1,121 @@
+# Hooks run by prek (https://github.com/j178/prek) on each commit. Set up once
+# with `uv run prek install`, and run every hook with
+# `uv run prek run --all-files`, as CI's `checks` job does. The `repo: builtin`
+# hooks and the `update` key are prek's alone, so upstream pre-commit rejects
+# this file.
+#
+# Every Python tool these hooks run falls under ADR-0004's 7-day window. Each
+# remote hook's `rev` is a commit SHA, with its tag in the `# frozen:` comment,
+# so a repointed tag cannot change the code a hook runs. Dependabot updates the
+# revs and skips the `repo: local` and `repo: builtin` hooks.
+#
+# ruff and validate-pyproject run from this project's environment
+# (`repo: local`, `uv run --frozen`). Each is also a dev dependency, so an
+# upstream hook rev would be a second, independently updated version of a tool
+# that uv.lock already pins. The two could disagree, and then whether the tree
+# is clean would depend on which one ran.
+
+# `uv run prek update` picks each hook's newest release that is at least 7 days
+# old, the same window as `exclude-newer` in pyproject.toml and the Dependabot
+# cooldowns in .github/dependabot.yml, and writes its SHA.
+update:
+  cooldown_days: 7
+  freeze: true
+
+repos:
+  # General hygiene, built into prek. ruff's `T10` rules (pyproject.toml)
+  # replace pre-commit-hooks' `debug-statements`, which prek does not build in.
+  - repo: builtin
+    hooks:
+      # --enforce-all checks every file it is given, not only newly added
+      # ones, so CI's --all-files run also checks committed files. uv.lock is
+      # generated and grows with the dependencies, so it is exempt.
+      - id: check-added-large-files
+        args: [--enforce-all]
+        exclude: ^uv\.lock$
+      - id: check-case-conflict
+      - id: check-executables-have-shebangs
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-shebang-scripts-are-executable
+      - id: check-toml
+      - id: check-yaml
+      - id: detect-private-key
+      # mixed-line-ending and trailing-whitespace skip .gitignore, because its
+      # macOS `Icon` entry ends with two carriage returns, the second part of
+      # the file name that Finder writes, so either hook's fix would turn it
+      # into a rule for a plain `Icon` file.
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        exclude: ^\.gitignore$
+      - id: trailing-whitespace
+        exclude: ^\.gitignore$
+
+  # Python lint and format, and pyproject.toml's schema, from uv.lock (see the
+  # header). `--frozen` stops a commit from re-resolving uv.lock underneath
+  # you, and `types_or` matches what the upstream ruff hooks match.
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --frozen ruff check --fix
+        language: system
+        types_or: [python, pyi, jupyter]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --frozen ruff format
+        language: system
+        types_or: [python, pyi, jupyter]
+      - id: validate-pyproject
+        name: validate-pyproject
+        entry: uv run --frozen validate-pyproject
+        language: system
+        files: ^pyproject\.toml$
+
+  # Keep uv.lock in sync with pyproject.toml. The hook runs the uv release this
+  # rev pins, so the rev must satisfy [tool.uv] required-version in
+  # pyproject.toml or the hook fails.
+  - repo: https://github.com/astral-sh/uv-pre-commit
+    rev: a4082238db3c89d91d857df2399780762c2cdf73  # frozen: 0.13.13
+    hooks:
+      - id: uv-lock
+
+  # GitHub Actions workflow lint and security
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca  # frozen: v1.7.12
+    hooks:
+      - id: actionlint
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8  # frozen: v1.33.1
+    hooks:
+      - id: zizmor
+
+  # Secret scanning. The commit hook scans the staged changes. CI also runs
+  # gitleaks-history, the same release over every commit in the checkout,
+  # because a commit made with --no-verify never ran the first.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1
+    hooks:
+      - id: gitleaks
+      - id: gitleaks
+        alias: gitleaks-history
+        name: Detect hardcoded secrets in every commit
+        entry: gitleaks git --redact --verbose
+        stages: [manual]
+
+  # Fail if any hook `rev:` is not a full commit SHA, e.g., a short SHA, or a
+  # tag written by hand or by an update run without `freeze`.
+  - repo: local
+    hooks:
+      - id: rev-must-be-sha
+        name: pre-commit revs must be SHA-pinned (run `uv run prek update`)
+        language: pygrep
+        files: '^\.pre-commit-config\.yaml$'
+        # Matches a rev that is not a 40-character commit SHA.
+        entry: '(?m)^\s*rev:\s+(?![0-9a-fA-F]{40}(?:\s|$))'
+      - id: cooldowns-must-match
+        name: cooldowns must match exclude-newer
+        entry: uv run --quiet --script scripts/cooldowns.py
+        language: system
+        pass_filenames: false
+        files: ^(pyproject\.toml|\.github/dependabot\.yml|\.pre-commit-config\.yaml)$
