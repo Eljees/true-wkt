@@ -1,0 +1,217 @@
+"""The geometries that a parse of Well-Known Text produces, and the ways it fails.
+
+These types contain what the text says and nothing more. Ordinates are plain floats, in
+whatever coordinate reference system the caller knows that the text uses, because
+Well-Known Text for geometry does not identify one. Rules that belong to an application
+rather than to the format (e.g., which geometries it serves, whether a coordinate may be
+infinite, or whether positions may repeat) are left out on purpose, and a caller applies
+them to the geometry it gets back.
+
+A parse returns either a geometry or a description of why the text is not one, never an
+exception, so every input maps to a value, and the caller handles a refusal by type.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+from typing import TypeAlias
+
+Coordinate: TypeAlias = tuple[float, ...]
+"""The ordinates of one position, in the order that the text gives them."""
+
+
+class Dim(Enum):
+    """Which ordinates each coordinate of a geometry contains.
+
+    Well-Known Text gives this as an optional tag after the geometry's keyword (OGC
+    06-103r4 Sections 7.2.3 to 7.2.5). Without a tag, the number of ordinates in the
+    geometry's coordinates decides: two are horizontal, a third is vertical, and a
+    fourth is a measure.
+
+    `XYZ` and `XYM` are separate members because both have three ordinates, but the
+    third means different things: a vertical coordinate under `Z`, and a measure (a
+    value that the application defines, often time) under `M`.
+    """
+
+    XY = "XY"
+    XYZ = "Z"
+    XYM = "M"
+    XYZM = "ZM"
+
+
+ORDINATES: dict[Dim, int] = {Dim.XY: 2, Dim.XYZ: 3, Dim.XYM: 3, Dim.XYZM: 4}
+"""How many ordinates each coordinate contains, for each `Dim`."""
+
+
+@dataclass(frozen=True)
+class Point:
+    """A single location, or none at all.
+
+    Attributes
+    ----------
+    dim
+        Which ordinates the coordinate contains.
+    coordinate
+        The location, or `None` for `POINT EMPTY`.
+    """
+
+    dim: Dim
+    coordinate: Coordinate | None
+
+
+@dataclass(frozen=True)
+class LineString:
+    """A path through an ordered sequence of coordinates.
+
+    Attributes
+    ----------
+    dim
+        Which ordinates each coordinate contains.
+    coordinates
+        The vertices in order, or an empty tuple for `LINESTRING EMPTY`.
+    """
+
+    dim: Dim
+    coordinates: tuple[Coordinate, ...]
+
+
+@dataclass(frozen=True)
+class Polygon:
+    """A surface bounded by one exterior ring and zero or more interior rings.
+
+    Attributes
+    ----------
+    dim
+        Which ordinates each coordinate contains.
+    rings
+        The boundary rings as `(exterior, *interiors)`, or an empty tuple for
+        `POLYGON EMPTY`. Whether each ring is closed is a rule about the geometry
+        rather than the text, so the parser does not check it.
+    """
+
+    dim: Dim
+    rings: tuple[tuple[Coordinate, ...], ...]
+
+
+@dataclass(frozen=True)
+class MultiPoint:
+    """A collection of locations.
+
+    Attributes
+    ----------
+    dim
+        Which ordinates each coordinate contains.
+    coordinates
+        The locations in order, or an empty tuple for `MULTIPOINT EMPTY`.
+    """
+
+    dim: Dim
+    coordinates: tuple[Coordinate, ...]
+
+
+@dataclass(frozen=True)
+class MultiLineString:
+    """A collection of paths.
+
+    Attributes
+    ----------
+    dim
+        Which ordinates each coordinate contains.
+    lines
+        Each path's vertices in order, or an empty tuple for
+        `MULTILINESTRING EMPTY`.
+    """
+
+    dim: Dim
+    lines: tuple[tuple[Coordinate, ...], ...]
+
+
+@dataclass(frozen=True)
+class MultiPolygon:
+    """A collection of surfaces.
+
+    Attributes
+    ----------
+    dim
+        Which ordinates each coordinate contains.
+    surfaces
+        Each surface's rings as `(exterior, *interiors)`, or an empty tuple for
+        `MULTIPOLYGON EMPTY`.
+    """
+
+    dim: Dim
+    surfaces: tuple[tuple[tuple[Coordinate, ...], ...], ...]
+
+
+@dataclass(frozen=True)
+class GeometryCollection:
+    """A collection of geometries of any type, including further collections.
+
+    Attributes
+    ----------
+    dim
+        Which ordinates each coordinate contains.
+    geometries
+        The member geometries in order, or an empty tuple for
+        `GEOMETRYCOLLECTION EMPTY`.
+    """
+
+    dim: Dim
+    geometries: tuple[Geometry, ...]
+
+
+Geometry: TypeAlias = (
+    Point
+    | LineString
+    | Polygon
+    | MultiPoint
+    | MultiLineString
+    | MultiPolygon
+    | GeometryCollection
+)
+"""The geometries that the parser reads, seven of the ten that OGC 06-103r4 defines.
+
+Section 7.2.2 also defines `TRIANGLE`, `POLYHEDRALSURFACE`, and `TIN`, which the parser
+does not read. Reading one of them adds a type to this union, so a type checker then
+reports each `match` that ends in `assert_never` and does not handle the new type.
+"""
+
+
+@dataclass(frozen=True)
+class SyntaxFault:
+    """Text that is not Well-Known Text, and where it stops being so.
+
+    Attributes
+    ----------
+    column
+        The 1-based column of the fault.
+    token
+        The text at fault, or `None` when there is none to quote.
+    detail
+        What is wrong, in words for whoever wrote the text.
+    """
+
+    column: int
+    token: str | None
+    detail: str
+
+
+@dataclass(frozen=True)
+class ModelFault:
+    """Well-formed text that does not describe a geometry.
+
+    Attributes
+    ----------
+    rule
+        The rule that the text breaks, as a short name that a caller can compare.
+    detail
+        What is wrong, in words for whoever wrote the text.
+    """
+
+    rule: str
+    detail: str
+
+
+Parsed: TypeAlias = Geometry | SyntaxFault | ModelFault
+"""What a parse returns: a geometry, or why the text does not describe one."""

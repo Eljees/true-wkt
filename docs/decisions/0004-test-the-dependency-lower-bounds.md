@@ -101,6 +101,10 @@ runs the tests with every lower bound, and only a maintainer raises one.
 * The `cooldowns-must-match` hook in `.pre-commit-config.yaml` fails unless
   `exclude-newer`, each Dependabot `cooldown`, and prek's `cooldown_days` have the same
   number of days, and every Dependabot ecosystem sets a cooldown.
+* A branch that lowers lark's lower bound to 1.0 fails the `lowest-direct` job, because
+  lark 1.0.0 imports `sre_parse`, which raises a `DeprecationWarning` on Python 3.11,
+  and the tests turn warnings into errors. That failure shows that the job installs the
+  lower bounds rather than the locked releases.
 
 ## Pros and Cons of the Options
 

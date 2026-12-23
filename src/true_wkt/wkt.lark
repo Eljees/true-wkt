@@ -1,0 +1,57 @@
+// The grammar of Well-Known Text for geometry, from the productions of OGC 06-103r4
+// Section 7.2 (Simple Feature Access, Part 1), starting at <geometry tagged text>.
+//
+// It describes only the text's structure: keywords, parentheses, commas, and nesting.
+// parse.py checks two rules that are left out here:
+//
+//   - How many ordinates a coordinate contains, which must be the same throughout a
+//     geometry and agree with its Z, M, or ZM tag. The standard writes a separate set
+//     of productions for each tag, which would take about four times the rules.
+//   - What an ordinate looks like. COORDINATE matches everything between two
+//     delimiters, so a bad ordinate stays one token that a fault can quote whole.
+//     Matching a number here would split `1_000` into a valid `1` and a rest, and
+//     report the wrong fault.
+//
+// When text fits a rule, lark calls the method of `_Build` (in parse.py) with the
+// rule's name, e.g., `point(tag, body)`. The arguments are the values of the rules and
+// the COORDINATE tokens inside that rule. Fixed text in quotes, e.g., "POINT"i, does
+// not give an argument.
+
+?geometry: point | linestring | polygon | multipoint | multilinestring
+         | multipolygon | geometrycollection
+
+point:              "POINT"i              [dim] (empty | "(" coord ")")
+linestring:         "LINESTRING"i         [dim] (empty | "(" coords ")")
+polygon:            "POLYGON"i            [dim] (empty | "(" rings ")")
+multipoint:         "MULTIPOINT"i         [dim] (empty | "(" points ")")
+multilinestring:    "MULTILINESTRING"i    [dim] (empty | "(" rings ")")
+multipolygon:       "MULTIPOLYGON"i       [dim] (empty | "(" surfaces ")")
+geometrycollection: "GEOMETRYCOLLECTION"i [dim] (empty | "(" geometries ")")
+
+// The tag says which ordinates each coordinate contains (Sections 7.2.3 to 7.2.5, one
+// for each tag).
+dim: "ZM"i -> zm | "Z"i -> z | "M"i -> m
+
+coord: COORDINATE+
+coords: coord ("," coord)*
+ring: "(" coords ")"
+rings: ring ("," ring)*
+surface: "(" rings ")"
+surfaces: surface ("," surface)*
+geometries: geometry ("," geometry)*
+
+// Section 7.2.2 has only the parenthesized form, because <multipoint text> is built
+// from <point text>, which has parentheses of its own. GEOS and PostGIS also read the
+// bare form. A list cannot mix the two, because each form has a rule of its own.
+?points: paren_points | bare_points
+paren_points: "(" coord ")" ("," "(" coord ")")*
+bare_points: coord ("," coord)*
+
+COORDINATE: /[^\s(),]+/
+
+// A rule rather than fixed text in the geometry rules, so that it gives an argument:
+// for `POINT EMPTY`, `_Build.empty` returns None, which `point` gets as its body.
+empty: "EMPTY"i
+
+%import common.WS
+%ignore WS
