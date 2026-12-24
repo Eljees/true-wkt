@@ -1,4 +1,4 @@
-"""Tests for `parse` and the coordinate rules."""
+"""Tests for `parse` and the ordinate parsers."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ import time
 
 import pytest
 
-from true_wkt.coordinates import decimal, decimal_or_non_finite
 from true_wkt.model import (
     Dim,
     GeometryCollection,
@@ -20,6 +19,7 @@ from true_wkt.model import (
     Polygon,
     SyntaxFault,
 )
+from true_wkt.ordinates import decimal, decimal_or_non_finite
 from true_wkt.parse import parse
 
 
@@ -98,7 +98,7 @@ def test_reads_dimensionality_from_the_tag_then_the_count(
     assert parsed.dim is expected
 
 
-def test_measure_is_not_confused_with_a_vertical_coordinate() -> None:
+def test_measure_is_not_confused_with_a_vertical_ordinate() -> None:
     """`M` and `Z` differ in `dim`, so a caller does not read a time as a height."""
     measured = parse("LINESTRING M (0 0 100, 1 1 200)")
     vertical = parse("LINESTRING Z (0 0 100, 1 1 200)")
@@ -169,10 +169,12 @@ def test_explains_what_is_wrong_with_an_ordinate(token: str, fragment: str) -> N
     assert fragment in parsed.detail
 
 
-def test_the_coordinate_rule_decides_whether_nan_is_read() -> None:
-    """The rule that the caller passes decides whether `"nan"` is an ordinate."""
-    assert isinstance(parse("POINT(nan 0)", coordinate=decimal), SyntaxFault)
-    assert isinstance(parse("POINT(nan 0)", coordinate=decimal_or_non_finite), Point)
+def test_the_ordinate_parser_decides_whether_nan_is_read() -> None:
+    """The parser that the caller passes decides whether `"nan"` is an ordinate."""
+    assert isinstance(parse("POINT(nan 0)", parse_ordinate=decimal), SyntaxFault)
+    assert isinstance(
+        parse("POINT(nan 0)", parse_ordinate=decimal_or_non_finite), Point
+    )
 
 
 def test_an_overflowing_literal_becomes_infinity() -> None:
@@ -244,7 +246,7 @@ def test_refuses_the_standard_types_that_it_does_not_read(wkt: str) -> None:
     ("wkt", "why"),
     [
         ("POINT(1,5 2,5)", "a comma decimal point cannot be told from a separator"),
-        ("MULTIPOINT(EMPTY, (1 1))", "an empty member carries no position"),
+        ("MULTIPOINT(EMPTY, (1 1))", "refusing an empty member is a known defect"),
     ],
     ids=["comma-decimal", "empty-member"],
 )
@@ -261,9 +263,7 @@ def test_refuses_text_the_bnf_admits(wkt: str, why: str) -> None:
     [("POINT(123)", 1), ("POINT(1234)", 1), ("POINT(1 2 3 4 5)", 5)],
     ids=["three-digits", "four-digits", "five-ordinates"],
 )
-def test_a_digit_run_is_one_token_not_a_coordinate_pair(
-    wkt: str, ordinates: int
-) -> None:
+def test_a_digit_run_is_one_token_not_two_ordinates(wkt: str, ordinates: int) -> None:
     """A run of digits is one ordinate, so `POINT(123)` is refused rather than guessed.
 
     The standard does not say how to split text into tokens. Read literally, it lets a
@@ -330,7 +330,7 @@ def test_the_non_finite_extension_is_opt_in_not_default() -> None:
     """`"NaN"` and `"Inf"`, in any case, are read only when the caller asks for them."""
     for wkt in ("POINT(NaN NaN)", "POINT(-Inf 0)"):
         assert isinstance(parse(wkt), SyntaxFault), wkt
-        assert isinstance(parse(wkt, coordinate=decimal_or_non_finite), Point), wkt
+        assert isinstance(parse(wkt, parse_ordinate=decimal_or_non_finite), Point), wkt
 
 
 @pytest.mark.parametrize("wkt", ["", " \n\t"], ids=["empty", "whitespace"])

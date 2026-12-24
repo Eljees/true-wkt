@@ -108,7 +108,7 @@ with a leading underscore tells them where to look.
 ## Tests
 
 * Do not patch, e.g., with `monkeypatch` or `mock.patch`. `parse()` does not perform any
-  I/O, and a test varies how it reads ordinates through its `coordinate` parameter.
+  I/O, and a test varies how it reads ordinates through its `parse_ordinate` parameter.
 * Declare a test's data in the test's own body, rather than in a module-level constant
   or a helper that supplies data, so that a reader sees each input next to the assertion
   that checks it. A helper may build structure only.

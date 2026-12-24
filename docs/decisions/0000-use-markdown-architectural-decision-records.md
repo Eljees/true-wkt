@@ -9,7 +9,7 @@ decision-makers: Chuck Daniels
 ## Context and Problem Statement
 
 This repo needs to record architecture decisions from the start, because its design (the
-grammar, the rules for reading coordinates, and the scope) is being settled before the
+grammar, the rules for reading ordinates, and the scope) is being settled before the
 first release. Which format and structure should these records follow?
 
 ## Decision Drivers

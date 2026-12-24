@@ -5,7 +5,8 @@ with **OGC 06-103r4**, *OpenGIS Implementation Standard for Geographic informati
 Simple feature access - Part 1: Common architecture*, version 1.2.1, which the standard
 says is also called ISO 19125.
 
-WKT for geometry is **Clause 7**, and its whole grammar is in Section 7.2:
+true-wkt reads only WKT for geometry, which is **Clause 7**. Its whole grammar is in
+Section 7.2:
 
 | Section | Contents |
 | --- | --- |
@@ -19,6 +20,11 @@ WKT for geometry is **Clause 7**, and its whole grammar is in Section 7.2:
 Clause 6 defines the geometries that the text describes. The standard is available from
 the [OGC standard page](https://www.ogc.org/standards/sfa/) and the
 [Internet Archive](https://archive.org/details/ogc-06-103r4).
+
+In this document, a *coordinate* is one position, e.g., `1 2` in
+`LINESTRING(1 2, 3 4)`, and an *ordinate* is one number of a coordinate, e.g.,
+`1`.  Clause 7 uses the words this way, although the standard's glossary
+(Section 4.3) calls each number a coordinate.
 
 ## Geometry types
 
@@ -50,17 +56,64 @@ them:
 | `Z`, `M`, and `ZM` tags (Sections 7.2.3 to 7.2.5) | read, and recorded as `Dim` |
 | A tag without a space before it (`POINTZ`), as in the note in Section 7.2.6 | accepted |
 | `EMPTY` for every type that true-wkt reads, with or without a tag | read |
-| Three ordinates without a tag | read as `Z` |
-| Four ordinates without a tag | read as `ZM` |
+| Three ordinates without a tag, which is not in the BNF | accepted as an extension, and read as `Z` |
+| Four ordinates without a tag, which is not in the BNF | accepted as an extension, and read as `ZM` |
 | Parenthesized `MULTIPOINT((0 0), (1 1))`, the only form in Section 7.2.2 | accepted |
 | Bare `MULTIPOINT(0 0, 1 1)`, which is not in the BNF | accepted as an extension |
 | A multipoint that mixes the two forms | refused |
 | A signed numeric literal with an exponent (Section 7.2.1) | accepted |
-| Empty parentheses (`POINT()`) | refused, because the standard writes `EMPTY` |
 
 Section 7.2.2 builds `<multipoint text>` from `<point text>`, which has parentheses of
 its own, so the BNF has only the parenthesized form. true-wkt also accepts the bare
-form, because GEOS and PostGIS read it.
+form, because much existing text uses it. GEOS wrote it before 3.12.0, and PostGIS
+before 3.3.0. OGC's own earlier standards, 99-049 and 05-126, give
+`MULTIPOINT (10 10, 20 20)` as an example, although their BNF does not have that form
+either.
+
+Section 7.2.2 also defines `<point>` as `<x> <y>`, and Sections 7.2.3 to 7.2.5 write a
+tag before any coordinate with more ordinates. So the BNF does not have `POINT(1 2 3)`,
+which true-wkt reads as `POINT Z (1 2 3)`, as GEOS does.
+
+## Ordinate parsers
+
+The grammar finds where each ordinate starts and ends, but does not decide whether its
+text is a number. `parse()` leaves that to a function called an ordinate parser, which
+it takes as its `parse_ordinate` parameter.
+
+An ordinate parser takes the text of one ordinate, and returns either its value as a
+`float`, or a `BadOrdinate` whose `detail` says what is wrong with it:
+
+```python
+>>> from true_wkt.ordinates import decimal
+>>> decimal("1.5")
+1.5
+>>> decimal("nan")
+BadOrdinate(detail="an ordinate must be a finite number; got 'nan'.")
+```
+
+`parse()` calls that function for each ordinate in turn, and puts each `float` in the
+geometry. At the first `BadOrdinate`, it stops and returns a `SyntaxFault` with that
+`detail`, the ordinate's text, and its column.
+
+The `true_wkt.ordinates` module provides two ordinate parsers:
+
+| Parser | What it accepts |
+| --- | --- |
+| `decimal`, the default | a `<signed numeric literal>`, as the standard defines it, but with only a period as the decimal point |
+| `decimal_or_non_finite` | the same, and the words `nan`, `inf`, and `infinity`, in any case, with or without a sign |
+
+GEOS and PostGIS can write `nan` and `inf`, so pass `decimal_or_non_finite` to read text
+from them that may contain those words:
+
+```python
+>>> from true_wkt.ordinates import decimal_or_non_finite
+>>> from true_wkt.parse import parse
+>>> parse("POINT(nan 0)")
+SyntaxFault(column=7, token='nan',
+    detail="an ordinate must be a finite number; got 'nan'.")
+>>> parse("POINT(nan 0)", parse_ordinate=decimal_or_non_finite)
+Point(dim=<Dim.XY: 'XY'>, coordinate=(nan, 0.0))
+```
 
 ## Rules checked outside the grammar
 
@@ -68,7 +121,7 @@ form, because GEOS and PostGIS read it.
 | --- | --- | --- |
 | Every coordinate of a geometry contains the same ordinates, those of its tag | `_check_dimension` in `parse.py` | The rule relates one coordinate to the next, which a context-free grammar can do only with a separate set of rules for each tag. |
 | Every member of a collection has the collection's dimension | `_check_dimension` in `parse.py` | The same reason. |
-| An ordinate is a number | `decimal` in `coordinates.py` | The grammar takes everything between two delimiters as one token, so a fault can quote a bad ordinate whole. Splitting `1_000` into a valid `1` and a rest would report the wrong fault. |
+| An ordinate is a number | `decimal` in `ordinates.py` | The grammar takes everything between two delimiters as one token, so a fault can quote a bad ordinate whole. Splitting `1_000` into a valid `1` and a rest would report the wrong fault. |
 
 The first two rules come from a note in Section 7.2.1:
 
@@ -104,7 +157,7 @@ means.
 ### The lexer that true-wkt uses
 
 > Delimiters are whitespace, `(`, `)`, and `,`. Whitespace separates tokens and is
-> otherwise insignificant. A coordinate token is the longest run of characters that are
+> otherwise insignificant. An ordinate token is the longest run of characters that are
 > not delimiters, and is checked as a `<signed numeric literal>` only once it is
 > complete. Keywords are matched without regard to case wherever the grammar expects
 > one.
@@ -140,7 +193,7 @@ separates two ordinates.
 
 | Text | Maximal munch | This lexer |
 | --- | --- | --- |
-| `POINT(1_000 0)` | `['1']`, then it stops at `_`, so the fault is an unexpected character in the middle of the ordinate | `['1_000', '0']`, so the fault is "a coordinate must not use digit separators; got '1_000'." |
+| `POINT(1_000 0)` | `['1']`, then it stops at `_`, so the fault is an unexpected character in the middle of the ordinate | `['1_000', '0']`, so the fault is "an ordinate must not use digit separators; got '1_000'." |
 
 The cost of the delimiter rule is that true-wkt refuses `POINT(1-2)`, which the BNF
 accepts.
@@ -153,9 +206,16 @@ standalone reference describing the Well-known Text Representation of Geometry".
 separator*, reports that a comma is both a decimal point and a separator, and proposes
 to accept only the period, as true-wkt does. No issue there reports the missing lexer.
 OGC GeoSPARQL (22-047r1) normatively references ISO 19125-1 and does not define a lexer
-either. OGC is restructuring Simple Features into three parts, the second of which is
-WKT, but declares the restructuring backward compatible, without normative changes
-beyond deprecating Annotation Text.
+either.
+
+OGC is restructuring Simple Features into several parts, the second of which is WKT. Its
+[request for comments](https://www.ogc.org/requests/ogc-seeks-public-comment-on-restructuring-of-the-simple-features-standard/)
+declares the restructuring backward compatible, with two normative changes, neither of
+them to WKT for geometry: it deprecates the Annotation Text requirements, and replaces
+the BNF for coordinate reference systems with references to other standards. The
+[draft of Part 2](https://portal.ogc.org/files/?artifact_id=111679&version=1) (OGC
+25-035, dated 2025-10-14) repeats the geometry productions of Section 7.2, with the same
+ten types and the same `<decimal point>`, and does not define a lexer either.
 
 In practice, the closest thing to a specification of the lexer is JTS's `WKTReader`,
 whose approach GEOS, and Shapely through GEOS, follow. Its documentation includes a
@@ -196,14 +256,10 @@ The geometry BNF accepts each of these texts and true-wkt refuses it, or the rev
   whitespace after a comma that separates two points makes the same text an error,
   because `2,3,4` is then one token with two decimal points. The standard does not
   choose between them.
-* **`EMPTY` as a member of a multipoint.** `<multipoint text>` is built from
-  `<point text>`, which can be `<empty set>`, so the BNF accepts
-  `MULTIPOINT(EMPTY, (1 1))`. true-wkt refuses it, because an empty member does not have
-  a position.
 * **Ordinates that are not finite.** A `<signed numeric literal>` cannot be the
-  word `nan` or `inf`, but GEOS and PostGIS read and write both. The caller chooses:
-  `decimal`, the default, follows the standard, and `decimal_or_non_finite` accepts
-  both.
+  word `nan` or `inf`, but GEOS and PostGIS read and write both. true-wkt refuses them
+  by default, and accepts them with `decimal_or_non_finite`, as "Ordinate parsers"
+  explains.
 * **Two ordinates without whitespace between them.** The BNF accepts `POINT(1-2)`, and
   true-wkt refuses it, as "The lexer that true-wkt uses" explains.
 
@@ -211,18 +267,22 @@ A literal too large for a 64-bit float, e.g., in `POINT(1e400 0)`, is not a diff
 The text is well formed, so true-wkt accepts it as infinity, and leaves judging the
 value to the caller.
 
-Two other texts that may look like differences are not:
+A number without digits, e.g., in `POINT(. 0)`, may look like a difference too, but is
+not. Section 7.2.1 defines `<unsigned integer> ::= (<digit>)*`, and `*` as "the optional
+use of multiple instances of that token", which true-wkt reads as one or more. The
+productions for lists write zero or more differently, with braces
+(`{<comma> <point>}*`). So `<unsigned integer>` has at least one digit, and true-wkt
+refuses `POINT(. 0)` and accepts `POINT(1. 0)` and `POINT(.5 0)`.
 
-* **A number without digits.** Section 7.2.1 defines
-  `<unsigned integer> ::= (<digit>)*`, and `*` as "the optional use of multiple
-  instances of that token", which true-wkt reads as one or more. The productions for
-  lists write zero or more differently, with braces (`{<comma> <point>}*`). So
-  `<unsigned integer>` has at least one digit, and true-wkt refuses `POINT(. 0)` and
-  accepts `POINT(1. 0)` and `POINT(.5 0)`.
-* **Square brackets.** Section 7.2.1 defines
-  `<left delimiter> ::= <left paren>|<left bracket>`, but the geometry productions in
-  Sections 7.2.2 to 7.2.5 use `<left paren>`. Clause 9, WKT for spatial reference
-  systems, is what uses `<left delimiter>`. So true-wkt refuses `POINT[0 0]`.
+## Known defects
+
+* **`EMPTY` as a member of a geometry.** The BNF accepts `EMPTY` in place of any member
+  of a multipoint, multilinestring, or multipolygon, or any ring of a polygon, e.g.,
+  `MULTIPOINT(EMPTY, (1 1))`. true-wkt refuses it, which is a defect rather than a
+  choice, because it reads `POINT EMPTY`.
+* **Letters outside ASCII in a keyword.** true-wkt reads `POıNT(0 0)`, with a dotless
+  `ı`, as `POINT(0 0)`, because it ignores case by Unicode's rules. The BNF's keywords
+  have only ASCII letters.
 
 ## Geometry rules that true-wkt does not check
 

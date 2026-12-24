@@ -1,15 +1,15 @@
 """Reads Well-Known Text into a geometry, or into the reason that it is not one.
 
 The grammar in `wkt.lark` describes the text's structure, and this module checks two
-rules that the grammar does not. A rule that the caller chooses reads each ordinate, so
-that a fault quotes a bad ordinate whole, rather than from the first character that the
-grammar does not expect. Every coordinate of a geometry must also contain the same
-ordinates, those of the geometry's tag (OGC 06-103r4 Section 7.2.1). That rule relates
-one coordinate to the next, which a context-free grammar can do only with a separate
-set of rules for each tag.
+rules that the grammar does not. A function that the caller chooses parses each
+ordinate, so that a fault quotes a bad ordinate whole, rather than from the first
+character that the grammar does not expect. Every coordinate of a geometry must also
+contain the same ordinates, those of the geometry's tag (OGC 06-103r4 Section 7.2.1).
+That rule relates one coordinate to the next, which a context-free grammar can do only
+with a separate set of rules for each tag.
 
 The time that a parse takes grows linearly with the length of the text, because the
-grammar is LALR(1), and the coordinate rules read each ordinate once. So text from an
+grammar is LALR(1), and the ordinate parsers parse each ordinate once. So text from an
 untrusted source can make a parse slow only by being long.
 """
 
@@ -29,7 +29,6 @@ from lark import (
     v_args,  # pyright: ignore[reportUnknownVariableType]
 )
 
-from true_wkt.coordinates import BadCoordinate, decimal
 from true_wkt.model import (
     ORDINATES,
     Coordinate,
@@ -46,15 +45,16 @@ from true_wkt.model import (
     Polygon,
     SyntaxFault,
 )
+from true_wkt.ordinates import BadOrdinate, decimal
 
 if TYPE_CHECKING:
-    from true_wkt.coordinates import CoordinateRule
+    from true_wkt.ordinates import OrdinateParser
 
 _GRAMMAR = (Path(__file__).parent / "wkt.lark").read_text()
 _T = TypeVar("_T")
 
 
-def parse(text: str, *, coordinate: CoordinateRule = decimal) -> Parsed:
+def parse(text: str, *, parse_ordinate: OrdinateParser = decimal) -> Parsed:
     """Read Well-Known Text.
 
     Text that cannot be read gives a fault, never an exception.
@@ -63,16 +63,23 @@ def parse(text: str, *, coordinate: CoordinateRule = decimal) -> Parsed:
     ----------
     text
         The text to read.
-    coordinate
-        The rule that reads each ordinate. The default, `decimal`, accepts only what the
-        standard's grammar does. `decimal_or_non_finite` also accepts the words `"nan"`
-        and `"inf"`, which GEOS and PostGIS write.
+    parse_ordinate
+        The function that parses each ordinate. The default accepts only what the
+        standard's grammar does.
 
     Returns
     -------
     parsed :
         The geometry, a `SyntaxFault` for text that is not Well-Known Text, or a
-        `ModelFault` for well-formed text that does not describe a geometry.
+        `ModelFault` for text that the grammar accepts, but whose dimensions do not
+        agree.
+
+    See Also
+    --------
+    true_wkt.ordinates.decimal :
+        The default, which accepts only what the standard's grammar does.
+    true_wkt.ordinates.decimal_or_non_finite :
+        Also accepts strings representing non-finite values.
 
     Examples
     --------
@@ -94,7 +101,7 @@ def parse(text: str, *, coordinate: CoordinateRule = decimal) -> Parsed:
 
     >>> parse("POINT(1_000 0)")
     SyntaxFault(column=7, token='1_000',
-        detail="a coordinate must not use digit separators; got '1_000'.")
+        detail="an ordinate must not use digit separators; got '1_000'.")
     """
     try:
         # lark annotates its parse() as returning a Tree, which is true only without a
@@ -102,9 +109,9 @@ def parse(text: str, *, coordinate: CoordinateRule = decimal) -> Parsed:
         # returns, a Geometry.
         geometry = cast(
             "Geometry",
-            _parser_for(coordinate).parse(text),  # pyright: ignore[reportUnknownMemberType]
+            _parser_for(parse_ordinate).parse(text),  # pyright: ignore[reportUnknownMemberType]
         )
-    except _CoordinateError as fault:
+    except _OrdinateError as fault:
         return SyntaxFault(column=fault.column, token=fault.token, detail=fault.detail)
     except UnexpectedInput as fault:
         return _syntax_fault(fault)
@@ -145,8 +152,8 @@ def _syntax_fault(fault: UnexpectedInput) -> SyntaxFault:
     )
 
 
-class _CoordinateError(Exception):
-    """An ordinate that the caller's rule does not read.
+class _OrdinateError(Exception):
+    """An ordinate that the caller's ordinate parser refuses.
 
     `_Build` raises it to stop the parse, and `parse` turns it into a value. lark calls
     `_Build` during the parse, so an exception is the only way for `_Build` to stop it.
@@ -173,11 +180,11 @@ class _CoordinateError(Exception):
 class _Build(Transformer[Token, Geometry]):
     """Build geometries during the parse, without an intermediate tree.
 
-    Every thread shares one instance for each coordinate rule, so state from one parse
+    Every thread shares one instance for each ordinate parser, so state from one parse
     would leak into another. Freezing the class makes setting an attribute an error.
     """
 
-    _coordinate: CoordinateRule
+    _parse_ordinate: OrdinateParser
 
     def empty(self) -> None:
         return None
@@ -195,10 +202,10 @@ class _Build(Transformer[Token, Geometry]):
         values: list[float] = []
 
         for token in tokens:
-            value = self._coordinate(str(token))
+            value = self._parse_ordinate(str(token))
 
-            if isinstance(value, BadCoordinate):
-                raise _CoordinateError(
+            if isinstance(value, BadOrdinate):
+                raise _OrdinateError(
                     column=token.column or 0, token=str(token), detail=value.detail
                 )
 
@@ -280,16 +287,17 @@ class _Build(Transformer[Token, Geometry]):
 
 
 @lru_cache(maxsize=8)
-def _parser_for(coordinate: CoordinateRule) -> Lark:
-    """Build the parser for one coordinate rule, once.
+def _parser_for(parse_ordinate: OrdinateParser) -> Lark:
+    """Build the WKT parser that uses one ordinate parser, once.
 
     Building the parser's tables takes milliseconds, far longer than a short parse, so
-    the cache keeps one parser for each rule. A rule is a function, so it is hashable.
+    the cache keeps one for each ordinate parser. An ordinate parser is a function, so
+    it is hashable.
 
     Parameters
     ----------
-    coordinate
-        The rule that the parser reads each ordinate with.
+    parse_ordinate
+        The function that parses each ordinate.
 
     Returns
     -------
@@ -297,7 +305,7 @@ def _parser_for(coordinate: CoordinateRule) -> Lark:
         The parser, which builds geometries as it reads.
     """
     return Lark(
-        _GRAMMAR, start="geometry", parser="lalr", transformer=_Build(coordinate)
+        _GRAMMAR, start="geometry", parser="lalr", transformer=_Build(parse_ordinate)
     )
 
 
@@ -331,7 +339,7 @@ def _dimension(tag: Dim | None, sample: Coordinate | None) -> Dim:
 
     The text's tag decides when there is one. Without one, the number of ordinates
     decides. Section 7.2.4 always writes a measure with a tag, so a third ordinate
-    without a tag is a vertical coordinate.
+    without a tag is a vertical ordinate.
 
     Parameters
     ----------

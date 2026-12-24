@@ -30,7 +30,7 @@ class Dim(Enum):
     fourth is a measure.
 
     `XYZ` and `XYM` are separate members because both have three ordinates, but the
-    third means different things: a vertical coordinate under `Z`, and a measure (a
+    third means different things: a vertical ordinate under `Z`, and a measure (a
     value that the application defines, often time) under `M`.
     """
 
@@ -199,7 +199,12 @@ class SyntaxFault:
 
 @dataclass(frozen=True)
 class ModelFault:
-    """Well-formed text that does not describe a geometry.
+    """Text that the grammar accepts, but whose dimensions do not agree.
+
+    Every coordinate must contain the ordinates of its geometry's `dim`, and every
+    member of a collection must have the collection's `dim` (OGC 06-103r4 Section
+    7.2.1). A rule about the geometry rather than the text, e.g., that a ring is closed,
+    is not checked, so text that breaks one does not give this fault.
 
     Attributes
     ----------
