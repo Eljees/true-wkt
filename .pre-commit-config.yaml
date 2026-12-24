@@ -72,13 +72,17 @@ repos:
         language: system
         files: ^pyproject\.toml$
 
-  # Keep uv.lock in sync with pyproject.toml. The hook runs the uv release this
-  # rev pins, so the rev must satisfy [tool.uv] required-version in
-  # pyproject.toml or the hook fails.
-  - repo: https://github.com/astral-sh/uv-pre-commit
-    rev: a4082238db3c89d91d857df2399780762c2cdf73  # frozen: 0.13.13
+  # Keep uv.lock in sync with pyproject.toml, with the uv on the PATH, which
+  # `[tool.uv] required-version` in pyproject.toml already governs. In CI, that is
+  # the uv that setup-uv installs.
+  - repo: local
     hooks:
       - id: uv-lock
+        name: uv-lock
+        entry: uv lock
+        language: system
+        files: ^(uv\.lock|pyproject\.toml|uv\.toml)$
+        pass_filenames: false
 
   # GitHub Actions workflow lint and security
   - repo: https://github.com/rhysd/actionlint

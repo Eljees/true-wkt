@@ -68,9 +68,11 @@ runs the tests with every lower bound, and only a maintainer raises one.
   window for uv, each Dependabot `cooldown` sets it for Dependabot's version updates,
   and `update.cooldown_days` in `.pre-commit-config.yaml` sets it for the hooks' revs.
   Every Python tool that the checks run comes from `uv.lock`, is built into prek, or
-  comes from a hook whose rev pins one release without dependencies (uv and zizmor), so
-  the window covers each one. A Dependabot security update for an action does not wait,
-  because a cooldown applies to version updates only, and uv does not resolve actions.
+  comes from a hook whose rev pins one release without dependencies (zizmor), so the
+  window covers each one. CI's uv comes from the pinned setup-uv release, which waits
+  out the window too. A contributor's own uv does not, because each contributor updates
+  it themselves. A Dependabot security update for an action does not wait, because a
+  cooldown applies to version updates only, and uv does not resolve actions.
 
 ### Consequences
 

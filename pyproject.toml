@@ -115,6 +115,6 @@ exclude-newer = "7 days"
 # older uv still reads that file, but whenever it re-locks it writes a lower
 # revision, so the value would flip with whichever uv locked last. Raise this
 # floor when a uv release raises the revision again. CI installs the newest uv
-# that its pinned setup-uv release knows (`version: latest-known`), and the
-# `uv-lock` hook pins a uv release, so both must satisfy this floor.
+# that its pinned setup-uv release knows (`version: latest-known`), so that uv
+# must satisfy this floor.
 required-version = ">=0.12.22"
