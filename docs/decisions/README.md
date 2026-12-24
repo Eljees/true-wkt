@@ -47,3 +47,5 @@ for why.
 | 0002 | [Use the MIT License](0002-use-the-mit-license.md)                                                 | accepted |
 | 0003 | [Require Python 3.11 or Later](0003-require-python-3-11-or-later.md)                               | accepted |
 | 0004 | [Test the Dependency Lower Bounds](0004-test-the-dependency-lower-bounds.md)                       | accepted |
+| 0005 | [Write a New WKT Reader](0005-write-a-new-wkt-reader.md)                                           | accepted |
+| 0006 | [Read WKT with a Grammar](0006-read-wkt-with-a-grammar.md)                                         | accepted |

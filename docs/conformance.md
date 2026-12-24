@@ -121,7 +121,7 @@ Point(dim=<Dim.XY: 'XY'>, coordinate=(nan, 0.0))
 | --- | --- | --- |
 | Every coordinate of a geometry contains the same ordinates, those of its tag | `_check_dimension` in `parse.py` | The rule relates one coordinate to the next, which a context-free grammar can do only with a separate set of rules for each tag. |
 | Every member of a collection has the collection's dimension | `_check_dimension` in `parse.py` | The same reason. |
-| An ordinate is a number | `decimal` in `ordinates.py` | The grammar takes everything between two delimiters as one token, so a fault can quote a bad ordinate whole. Splitting `1_000` into a valid `1` and a rest would report the wrong fault. |
+| An ordinate is a number | `decimal` in `ordinates.py` | The grammar takes everything between two delimiters as one token, so a fault can quote a bad ordinate whole. If the grammar matched only numbers, it would read the `1` of `1_000` as an ordinate, and the fault would be about the `_` rather than the whole ordinate. |
 
 The first two rules come from a note in Section 7.2.1:
 
@@ -283,6 +283,12 @@ refuses `POINT(. 0)` and accepts `POINT(1. 0)` and `POINT(.5 0)`.
 * **Letters outside ASCII in a keyword.** true-wkt reads `POıNT(0 0)`, with a dotless
   `ı`, as `POINT(0 0)`, because it ignores case by Unicode's rules. The BNF's keywords
   have only ASCII letters.
+* **Letters outside ASCII in `inf`.** With `decimal_or_non_finite`, `parse()` raises a
+  `ValueError` for `POINT(ınf 0)`, with a dotless `ı`, instead of returning a
+  `SyntaxFault`.
+* **Deeply nested collections.** `parse()` raises a `RecursionError` for a collection
+  that is nested too deeply, e.g., 1,000 levels, although the BNF does not limit the
+  depth.
 
 ## Geometry rules that true-wkt does not check
 

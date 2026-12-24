@@ -9,8 +9,8 @@
 //     of productions for each tag, which would take about four times the rules.
 //   - What an ordinate looks like. ORDINATE matches everything between two
 //     delimiters, so a bad ordinate stays one token that a fault can quote whole.
-//     Matching a number here would split `1_000` into a valid `1` and a rest, and
-//     report the wrong fault.
+//     If ORDINATE matched only numbers, it would match just the `1` of `1_000`, and
+//     the fault would be about the `_` rather than the whole ordinate.
 //
 // When text fits a rule, lark calls the method of `_Build` (in parse.py) with the
 // rule's name, e.g., `point(tag, body)`. The arguments are the values of the rules and
