@@ -89,6 +89,7 @@ An ordinate parser takes the text of one ordinate, and returns either its value 
 1.5
 >>> decimal("nan")
 BadOrdinate(detail="an ordinate must be a finite number; got 'nan'.")
+
 ```
 
 `parse()` calls that function for each ordinate in turn, and puts each `float` in the
@@ -113,6 +114,7 @@ SyntaxFault(column=7, token='nan',
     detail="an ordinate must be a finite number; got 'nan'.")
 >>> parse("POINT(nan 0)", parse_ordinate=decimal_or_non_finite)
 Point(dim=<Dim.XY: ''>, coordinate=(nan, 0.0))
+
 ```
 
 ## Rules checked outside the grammar

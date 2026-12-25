@@ -74,6 +74,8 @@ and where it departs from the standard on purpose.
 
 * The tests in `tests/test_parse.py` read each geometry type and each tag, and check the
   faults for bad text.
+* A test in `tests/test_parse.py` builds a parser from `wkt.lark` in lark's strict mode,
+  so it fails when two rules compete for the same text.
 * A review of a change to `wkt.lark` compares each changed rule with the production of
   Section 7.2 that it comes from, and `docs/conformance.md` records any departure.
 

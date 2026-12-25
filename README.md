@@ -36,6 +36,7 @@ alternatives.
 >>> from true_wkt.parse import parse
 >>> parse("POINT Z (1 2 3)")
 Point(dim=<Dim.XYZ: 'Z'>, coordinate=(1.0, 2.0, 3.0))
+
 ```
 
 For text that is not WKT, it returns a fault that says what is wrong, and where:
@@ -44,6 +45,7 @@ For text that is not WKT, it returns a fault that says what is wrong, and where:
 >>> parse("POINT(1_000 0)")
 SyntaxFault(column=7, token='1_000',
     detail="an ordinate must not use digit separators; got '1_000'.")
+
 ```
 
 The standard does not allow `nan` or `inf` as a number, so `parse()` refuses both by
@@ -53,6 +55,7 @@ default. To read them, e.g., in text from GEOS or PostGIS, pass `decimal_or_non_
 >>> from true_wkt.ordinates import decimal_or_non_finite
 >>> parse("POINT(nan 0)", parse_ordinate=decimal_or_non_finite)
 Point(dim=<Dim.XY: ''>, coordinate=(nan, 0.0))
+
 ```
 
 [Conformance to the WKT standard](docs/conformance.md) lists what `true-wkt` accepts and

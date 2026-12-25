@@ -42,6 +42,7 @@ build-backend = "uv_build"
 dev = [
     "basedpyright>=1.40.2",
     "coverage>=7.17.5",
+    "interegular>=0.3.3",
     "mypy>=2.4.1",
     "prek>=0.5.11",
     "pyrefly>=1.5.0",
@@ -75,10 +76,10 @@ project_includes = ["scripts", "src", "tests"]
 search_path = ["src", "tests"]
 
 [tool.pytest.ini_options]
-addopts = ["--doctest-modules", "--strict-markers"]
+addopts = ["--doctest-glob=*.md", "--doctest-modules", "--strict-markers"]
 doctest_optionflags = ["NORMALIZE_WHITESPACE"]
 filterwarnings = ["error"]
-testpaths = ["scripts", "src", "tests"]
+testpaths = ["README.md", "docs/conformance.md", "scripts", "src", "tests"]
 xfail_strict = true
 
 [tool.ruff]

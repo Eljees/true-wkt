@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 import time
 
+import lark
 import pytest
 
 from true_wkt.model import (
@@ -20,7 +21,10 @@ from true_wkt.model import (
     SyntaxFault,
 )
 from true_wkt.ordinates import decimal, decimal_or_non_finite
-from true_wkt.parse import parse
+from true_wkt.parse import (
+    _GRAMMAR,  # pyright: ignore[reportPrivateUsage]
+    parse,
+)
 
 
 @pytest.mark.parametrize(
@@ -204,6 +208,19 @@ def test_does_not_mistake_text_for_the_end_of_the_text() -> None:
 
     assert isinstance(parsed, SyntaxFault)
     assert (parsed.column, parsed.token) == (12, "$END")
+
+
+@pytest.mark.skipif(
+    lark.__version__ in {"1.1.3", "1.1.4", "1.1.5"},
+    reason="lark before 1.1.6 does not have the strict mode",
+)
+def test_no_two_grammar_rules_compete_for_the_same_text() -> None:
+    """Strict mode refuses two rules that match the same text.
+
+    Without it, lark picks one of the rules without saying so, and a text could be read
+    in a way that nobody chose.
+    """
+    lark.Lark(_GRAMMAR, start="geometry", parser="lalr", strict=True)
 
 
 def test_nests_collections() -> None:
