@@ -288,8 +288,9 @@ jobs:
   # separately named check (e.g., "typecheck (3.12)"); since the matrix is
   # derived from pyproject.toml classifiers, those names drift whenever the
   # supported Python range changes, which would otherwise require updating
-  # branch protection by hand. This job depends on every other job and is the
-  # only one branch protection needs to know about.
+  # branch protection by hand. This job depends on every other job in this file,
+  # so branch protection needs only this check and `dependency-review`, which has
+  # a workflow of its own because it runs only on pull requests.
   required-checks:
     name: Required checks
     if: always()
