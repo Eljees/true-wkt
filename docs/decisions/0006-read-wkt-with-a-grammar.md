@@ -43,10 +43,10 @@ drivers.
   type (`Z`, `M`, `ZM`, and none). `parse()` checks after the grammar that a geometry's
   coordinates all contain the same ordinates.
 * The grammar finds where each ordinate starts and ends, and a function called an
-  ordinate parser decides whether it is a number. The caller chooses between two:
-  `decimal`, the default, which follows the standard, and `decimal_or_non_finite`, which
-  also accepts words such as `nan` and `inf`. Whether a caller can supply an ordinate
-  parser of their own is outside the scope of this record.
+  ordinate parser decides whether it is a number. The library provides two: `decimal`,
+  the default, which follows the standard, and `decimal_or_non_finite`, which also
+  accepts words such as `nan` and `inf`. A caller can also supply an ordinate parser of
+  their own.
 
 The standard leaves some questions open, e.g., how characters become tokens.
 [Conformance to the WKT standard](../conformance.md) says how the library answers them,

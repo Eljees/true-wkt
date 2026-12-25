@@ -39,7 +39,7 @@ them:
 | `MULTIPOINT` | read, in both forms |
 | `MULTILINESTRING` | read |
 | `MULTIPOLYGON` | read |
-| `GEOMETRYCOLLECTION` | read, nested to any depth |
+| `GEOMETRYCOLLECTION` | read, but deep nesting is a known defect |
 | `TRIANGLE` | **refused** |
 | `POLYHEDRALSURFACE` | **refused** |
 | `TIN` | **refused** |
@@ -56,10 +56,10 @@ them:
 | `Z`, `M`, and `ZM` tags (Sections 7.2.3 to 7.2.5) | read, and recorded as `Dim` |
 | A tag without a space before it (`POINTZ`), as in the note in Section 7.2.6 | accepted |
 | `EMPTY` for every type that true-wkt reads, with or without a tag | read |
-| Three ordinates without a tag, which is not in the BNF | accepted as an extension, and read as `Z` |
-| Four ordinates without a tag, which is not in the BNF | accepted as an extension, and read as `ZM` |
+| Three ordinates without a tag, which is not in the BNF | accepted by default, which is a known defect, and read as `Z` |
+| Four ordinates without a tag, which is not in the BNF | accepted by default, which is a known defect, and read as `ZM` |
 | Parenthesized `MULTIPOINT((0 0), (1 1))`, the only form in Section 7.2.2 | accepted |
-| Bare `MULTIPOINT(0 0, 1 1)`, which is not in the BNF | accepted as an extension |
+| Bare `MULTIPOINT(0 0, 1 1)`, which is not in the BNF | accepted by default, which is a known defect |
 | A multipoint that mixes the two forms | refused |
 | A signed numeric literal with an exponent (Section 7.2.1) | accepted |
 
@@ -278,6 +278,11 @@ refuses `POINT(. 0)` and accepts `POINT(1. 0)` and `POINT(.5 0)`.
 
 ## Known defects
 
+* **Text outside the BNF, accepted by default.** true-wkt reads three or four ordinates
+  without a tag, e.g., `POINT(1 2 3)`, and the bare form of a multipoint, e.g.,
+  `MULTIPOINT(0 0, 1 1)`. It should refuse both unless the caller asks for them, as it
+  does for `nan`. The geometry does not show which form the text used, so a caller
+  cannot refuse them afterward.
 * **`EMPTY` as a member of a geometry.** The BNF accepts `EMPTY` in place of any member
   of a multipoint, multilinestring, or multipolygon, or any ring of a polygon, e.g.,
   `MULTIPOINT(EMPTY, (1 1))`. true-wkt refuses it, which is a defect rather than a
@@ -291,6 +296,9 @@ refuses `POINT(. 0)` and accepts `POINT(1. 0)` and `POINT(.5 0)`.
 * **Deeply nested collections.** `parse()` raises a `RecursionError` for a collection
   that is nested too deeply, e.g., 1,000 levels, although the BNF does not limit the
   depth.
+* **Unusual whitespace.** For a vertical tab or a no-break space, e.g., between two
+  ordinates, the fault says "unrecognized text here.", but does not quote the character,
+  which is hard to see in the text.
 
 ## Geometry rules that true-wkt does not check
 
