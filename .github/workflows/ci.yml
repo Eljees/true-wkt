@@ -274,6 +274,14 @@ jobs:
         run: |
           uv run --quiet coverage report
           uv run --quiet coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+      # The install above is editable, so its tests read wkt.lark from src/ and pass
+      # even when the wheel does not contain it. This installs the built wheel. It runs
+      # only tests/, because collecting src/ would import the source instead.
+      - name: Run the tests against the built wheel
+        if: matrix.resolution == 'highest'
+        run: |
+          uv sync --locked --no-editable --quiet
+          uv run --quiet pytest tests
 
   # Single stable status check for branch protection to require. `typecheck`
   # and `test` are matrix jobs, so each Python version reports its own
