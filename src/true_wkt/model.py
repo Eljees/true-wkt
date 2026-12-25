@@ -15,7 +15,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import TypeAlias
+from types import MappingProxyType
+from typing import TYPE_CHECKING, TypeAlias
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 Coordinate: TypeAlias = tuple[float, ...]
 """The ordinates of one position, in the order that the text gives them."""
@@ -32,15 +36,19 @@ class Dim(Enum):
     `XYZ` and `XYM` are separate members because both have three ordinates, but the
     third means different things: a vertical ordinate under `Z`, and a measure (a
     value that the application defines, often time) under `M`.
+
+    Each member's value is its tag, which is empty for `XY`.
     """
 
-    XY = "XY"
+    XY = ""
     XYZ = "Z"
     XYM = "M"
     XYZM = "ZM"
 
 
-ORDINATES: dict[Dim, int] = {Dim.XY: 2, Dim.XYZ: 3, Dim.XYM: 3, Dim.XYZM: 4}
+ORDINATES: Mapping[Dim, int] = MappingProxyType(
+    {Dim.XY: 2, Dim.XYZ: 3, Dim.XYM: 3, Dim.XYZM: 4}
+)
 """How many ordinates each coordinate contains, for each `Dim`."""
 
 

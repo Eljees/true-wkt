@@ -52,7 +52,7 @@ default. To read them, e.g., in text from GEOS or PostGIS, pass `decimal_or_non_
 ```python
 >>> from true_wkt.ordinates import decimal_or_non_finite
 >>> parse("POINT(nan 0)", parse_ordinate=decimal_or_non_finite)
-Point(dim=<Dim.XY: 'XY'>, coordinate=(nan, 0.0))
+Point(dim=<Dim.XY: ''>, coordinate=(nan, 0.0))
 ```
 
 [Conformance to the WKT standard](docs/conformance.md) lists what `true-wkt` accepts and

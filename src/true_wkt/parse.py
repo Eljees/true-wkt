@@ -24,8 +24,8 @@ from lark import (
     Lark,
     Token,
     Transformer,
-    UnexpectedCharacters,
     UnexpectedInput,
+    UnexpectedToken,
     v_args,  # pyright: ignore[reportUnknownVariableType]
 )
 
@@ -84,7 +84,7 @@ def parse(text: str, *, parse_ordinate: OrdinateParser = decimal) -> Parsed:
     Examples
     --------
     >>> parse("POINT(1 2)")
-    Point(dim=<Dim.XY: 'XY'>, coordinate=(1.0, 2.0))
+    Point(dim=<Dim.XY: ''>, coordinate=(1.0, 2.0))
 
     A tag says what a third ordinate means, so a measure is not mistaken for a height:
 
@@ -133,22 +133,23 @@ def _syntax_fault(fault: UnexpectedInput) -> SyntaxFault:
         The same failure, with its position and an explanation for whoever wrote the
         text.
     """
-    token = getattr(getattr(fault, "token", None), "value", None)
+    if not isinstance(fault, UnexpectedToken):
+        return SyntaxFault(
+            column=fault.column, token=None, detail="unrecognized text here."
+        )
 
-    if token in {None, "", "$END"}:
+    token = cast("Token", fault.token)
+
+    # The type, because the text itself can contain "$END".
+    if token.type == "$END":
         return SyntaxFault(
             column=fault.column,
             token=None,
             detail="the text ended early; a geometry is unfinished here.",
         )
 
-    if isinstance(fault, UnexpectedCharacters):
-        return SyntaxFault(
-            column=fault.column, token=None, detail="unrecognized text here."
-        )
-
     return SyntaxFault(
-        column=fault.column, token=token, detail=f"unexpected {token!r} here."
+        column=fault.column, token=str(token), detail=f"unexpected {str(token)!r} here."
     )
 
 
@@ -291,8 +292,8 @@ def _parser_for(parse_ordinate: OrdinateParser) -> Lark:
     """Build the WKT parser that uses one ordinate parser, once.
 
     Building the parser's tables takes milliseconds, far longer than a short parse, so
-    the cache keeps one for each ordinate parser. An ordinate parser is a function, so
-    it is hashable.
+    the cache keeps one for each ordinate parser. The cache needs a hashable ordinate
+    parser, which `OrdinateParser` requires.
 
     Parameters
     ----------
@@ -361,7 +362,7 @@ def _dimension(tag: Dim | None, sample: Coordinate | None) -> Dim:
     >>> _dimension(None, (0.0, 0.0, 5.0))
     <Dim.XYZ: 'Z'>
     >>> _dimension(None, None)
-    <Dim.XY: 'XY'>
+    <Dim.XY: ''>
     """
     if tag is not None:
         return tag

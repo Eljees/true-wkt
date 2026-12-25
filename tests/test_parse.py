@@ -198,6 +198,14 @@ def test_locates_a_syntax_fault(wkt: str, column: int) -> None:
     assert parsed.column == column
 
 
+def test_does_not_mistake_text_for_the_end_of_the_text() -> None:
+    """A fault quotes `$END`, lark's name for the end, when the text contains it."""
+    parsed = parse("POINT(0 0) $END")
+
+    assert isinstance(parsed, SyntaxFault)
+    assert (parsed.column, parsed.token) == (12, "$END")
+
+
 def test_nests_collections() -> None:
     """A collection keeps its members' own structure rather than flattening it."""
     parsed = parse("GEOMETRYCOLLECTION(POINT(0 0), GEOMETRYCOLLECTION(POINT(1 1)))")

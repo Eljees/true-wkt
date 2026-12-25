@@ -112,7 +112,7 @@ from them that may contain those words:
 SyntaxFault(column=7, token='nan',
     detail="an ordinate must be a finite number; got 'nan'.")
 >>> parse("POINT(nan 0)", parse_ordinate=decimal_or_non_finite)
-Point(dim=<Dim.XY: 'XY'>, coordinate=(nan, 0.0))
+Point(dim=<Dim.XY: ''>, coordinate=(nan, 0.0))
 ```
 
 ## Rules checked outside the grammar

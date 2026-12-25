@@ -15,9 +15,9 @@ writer may not have meant, so every parser here checks the text before convertin
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Hashable
 from dataclasses import dataclass
-from typing import TypeAlias
+from typing import Protocol
 
 # Digits can follow the first run of digits only after a decimal point, so a run of
 # digits splits in exactly one way. Written as `[0-9]+\.?[0-9]*`, it could split at
@@ -42,8 +42,15 @@ class BadOrdinate:
     detail: str
 
 
-OrdinateParser: TypeAlias = Callable[[str], float | BadOrdinate]
-"""A function that parses one ordinate: it returns the value, or why it is not one."""
+class OrdinateParser(Hashable, Protocol):
+    """A function that parses one ordinate: it returns the value, or why it is not one.
+
+    It must be hashable, because `parse` caches what it builds for each ordinate parser.
+    Every function is hashable. An instance of a dataclass that defines `__call__` is
+    hashable only if the dataclass is frozen.
+    """
+
+    def __call__(self, token: str, /) -> float | BadOrdinate: ...
 
 
 def decimal(token: str) -> float | BadOrdinate:
