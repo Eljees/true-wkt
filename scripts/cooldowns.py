@@ -17,17 +17,17 @@ import sys
 import tomllib
 
 
-def span_days(span: str) -> int:
+def _span_days(span: str) -> int:
     """Return the days in an `exclude-newer` span, which must read "N days".
 
     A span in another form, e.g., "1 week", cannot be compared with the
     cooldowns, which count days.
 
-    >>> span_days("7 days")
+    >>> _span_days("7 days")
     7
-    >>> span_days("1 day")
+    >>> _span_days("1 day")
     1
-    >>> span_days("1 week")
+    >>> _span_days("1 week")
     Traceback (most recent call last):
     ...
     ValueError: exclude-newer must read "N days" to match cooldowns; got '1 week'
@@ -39,14 +39,14 @@ def span_days(span: str) -> int:
     return int(match[1])
 
 
-def dependabot_days(text: str) -> list[int]:
+def _dependabot_days(text: str) -> list[int]:
     """Return the cooldown days of Dependabot's ecosystems.
 
     Each ecosystem without a `cooldown` counts as 3 days, Dependabot's default.
     Counting keys, rather than splitting at each `- package-ecosystem:`, does
     not depend on the order of an ecosystem's keys.
 
-    >>> dependabot_days('''
+    >>> _dependabot_days('''
     ... updates:
     ...   -   package-ecosystem: uv
     ...       cooldown:
@@ -65,12 +65,12 @@ def dependabot_days(text: str) -> list[int]:
     return [int(days) for days in cooldowns] + [3] * (len(ecosystems) - len(cooldowns))
 
 
-def prek_days(text: str) -> list[int]:
+def _prek_days(text: str) -> list[int]:
     r"""Return each `cooldown_days` in a prek config, or prek's default of 0.
 
-    >>> prek_days("update:\n  cooldown_days: 7\n")
+    >>> _prek_days("update:\n  cooldown_days: 7\n")
     [7]
-    >>> prek_days("repos: []\n")
+    >>> _prek_days("repos: []\n")
     [0]
     """
     found = re.findall(r"^\s*cooldown_days:\s*(\d+)", text, flags=re.MULTILINE)
@@ -82,12 +82,12 @@ def main() -> None:
     pyproject = tomllib.loads(pathlib.Path("pyproject.toml").read_text())
     copies = {
         "pyproject.toml exclude-newer": [
-            span_days(pyproject["tool"]["uv"]["exclude-newer"])
+            _span_days(pyproject["tool"]["uv"]["exclude-newer"])
         ],
-        ".github/dependabot.yml cooldowns": dependabot_days(
+        ".github/dependabot.yml cooldowns": _dependabot_days(
             pathlib.Path(".github/dependabot.yml").read_text()
         ),
-        ".pre-commit-config.yaml cooldown_days": prek_days(
+        ".pre-commit-config.yaml cooldown_days": _prek_days(
             pathlib.Path(".pre-commit-config.yaml").read_text()
         ),
     }
