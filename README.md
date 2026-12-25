@@ -11,8 +11,8 @@ Open Geospatial Consortium (OGC) defines in
 
 Use `true-wkt` if you only need to parse WKT, and you want:
 
-* **Strict parsing**: you get either the exact geometry that the text describes, or a
-  clear reason why the text is not valid.
+* **Strict parsing**: you get either the geometry that the text describes, without
+  repairing it, or a clear reason why the text is not valid.
 * **A small footprint**: it installs less than 0.5 MB, including
   [lark](https://github.com/lark-parser/lark), its only dependency. Both are written in
   Python, so there is nothing to compile.
@@ -38,6 +38,9 @@ alternatives.
 Point(dim=<Dim.XYZ: 'Z'>, coordinate=(1.0, 2.0, 3.0))
 
 ```
+
+Each number becomes a Python `float`, so one with more than 15 significant digits may be
+rounded.
 
 For text that is not WKT, it returns a fault that says what is wrong, and where:
 

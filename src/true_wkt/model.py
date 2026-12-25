@@ -1,11 +1,12 @@
 """The geometries that a parse of Well-Known Text produces, and the ways it fails.
 
-These types contain what the text says and nothing more. Ordinates are plain floats, in
-whatever coordinate reference system the caller knows that the text uses, because
-Well-Known Text for geometry does not identify one. Rules that belong to an application
-rather than to the format (e.g., which geometries it serves, whether a coordinate may be
-infinite, or whether positions may repeat) are left out on purpose, and a caller applies
-them to the geometry it gets back.
+These types contain what the text says and nothing more, except that each ordinate is a
+64-bit float, which may round the number in the text. Ordinates are in whatever
+coordinate reference system the caller knows that the text uses, because Well-Known Text
+for geometry does not identify one. Rules that belong to an application rather than to
+the format (e.g., which geometries it serves, whether a coordinate may be infinite, or
+whether positions may repeat) are left out on purpose, and a caller applies them to the
+geometry it gets back.
 
 A parse returns either a geometry or a description of why the text is not one, never an
 exception, so every input maps to a value, and the caller handles a refusal by type.

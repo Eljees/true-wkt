@@ -270,6 +270,12 @@ A literal too large for a 64-bit float, e.g., in `POINT(1e400 0)`, is not a diff
 The text is well formed, so true-wkt accepts it as infinity, and leaves judging the
 value to the caller.
 
+Rounding is not a difference either, because the BNF defines which text is a number, not
+how precisely to store it. true-wkt converts each literal to the nearest 64-bit float,
+so one with more than 15 significant digits may be rounded, e.g.,
+`POINT(9007199254740993 0)` gives `9007199254740992.0`, and one too close to zero, e.g.,
+`1e-400`, becomes zero.
+
 A number without digits, e.g., in `POINT(. 0)`, may look like a difference too, but is
 not. Section 7.2.1 defines `<unsigned integer> ::= (<digit>)*`, and `*` as "the optional
 use of multiple instances of that token", which true-wkt reads as one or more. The
