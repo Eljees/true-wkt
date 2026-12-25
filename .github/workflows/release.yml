@@ -26,6 +26,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Every branch's history, for the check that the commit is on main.
+          fetch-depth: 0
+      # The ruleset for main requires CI to pass, and PyPI never lets a published
+      # file be replaced, so refuse a tag on a commit that is not on main.
+      - name: Check that the tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::The tagged commit is not on main"
+            exit 1
+          fi
       # `latest-known` installs the newest uv whose checksums this setup-uv
       # release bundles, so uv changes only when Dependabot bumps setup-uv.
       - name: Set up uv
