@@ -262,7 +262,7 @@ def test_refuses_the_standard_types_that_it_does_not_read(wkt: str) -> None:
     """The parser refuses three types that the standard defines.
 
     When this fails because the parser reads one of them, remove that type here, and
-    update `docs/conformance.md` and the docstring of `Geometry`.
+    update `README.md`, `docs/conformance.md`, and the docstring of `Geometry`.
     """
     assert isinstance(parse(wkt), SyntaxFault)
 

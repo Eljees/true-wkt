@@ -58,6 +58,7 @@ them:
 | `EMPTY` for every type that true-wkt reads, with or without a tag | read |
 | Three ordinates without a tag, which is not in the BNF | accepted by default, which is a known defect, and read as `Z` |
 | Four ordinates without a tag, which is not in the BNF | accepted by default, which is a known defect, and read as `ZM` |
+| A collection without a tag whose members have one, e.g., `GEOMETRYCOLLECTION(POINT Z (1 2 3))`, which is not in the BNF | accepted by default, which is a known defect, and read as if the collection had the same tag |
 | Parenthesized `MULTIPOINT((0 0), (1 1))`, the only form in Section 7.2.2 | accepted |
 | Bare `MULTIPOINT(0 0, 1 1)`, which is not in the BNF | accepted by default, which is a known defect |
 | A multipoint that mixes the two forms | refused |
@@ -280,9 +281,11 @@ refuses `POINT(. 0)` and accepts `POINT(1. 0)` and `POINT(.5 0)`.
 
 * **Text outside the BNF, accepted by default.** true-wkt reads three or four ordinates
   without a tag, e.g., `POINT(1 2 3)`, and the bare form of a multipoint, e.g.,
-  `MULTIPOINT(0 0, 1 1)`. It should refuse both unless the caller asks for them, as it
-  does for `nan`. The geometry does not show which form the text used, so a caller
-  cannot refuse them afterward.
+  `MULTIPOINT(0 0, 1 1)`. It also reads a collection without a tag whose members have
+  one, e.g., `GEOMETRYCOLLECTION(POINT Z (1 2 3))`, as if the collection had the same
+  tag. It should refuse all three unless the caller asks for them, as it does for `nan`.
+  The geometry does not show which form the text used, so a caller cannot refuse them
+  afterward.
 * **`EMPTY` as a member of a geometry.** The BNF accepts `EMPTY` in place of any member
   of a multipoint, multilinestring, or multipolygon, or any ring of a polygon, e.g.,
   `MULTIPOINT(EMPTY, (1 1))`. true-wkt refuses it, which is a defect rather than a
