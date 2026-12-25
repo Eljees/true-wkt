@@ -82,8 +82,12 @@ def decimal(token: str) -> float | BadOrdinate:
     1.5
     >>> decimal("-2")
     -2.0
+    >>> decimal("+1")
+    1.0
     >>> decimal(".5")
     0.5
+    >>> decimal("1.")
+    1.0
     >>> decimal("1e3")
     1000.0
 

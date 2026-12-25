@@ -10,6 +10,7 @@ import pytest
 
 from true_wkt.model import (
     Dim,
+    Geometry,
     GeometryCollection,
     LineString,
     ModelFault,
@@ -30,13 +31,35 @@ from true_wkt.parse import (
 @pytest.mark.parametrize(
     ("wkt", "expected"),
     [
-        ("POINT(0 0)", Point),
-        ("LINESTRING(0 0, 1 1)", LineString),
-        ("POLYGON((0 0, 1 0, 1 1, 0 0))", Polygon),
-        ("MULTIPOINT((0 0), (1 1))", MultiPoint),
-        ("MULTILINESTRING((0 0, 1 1), (2 2, 3 3))", MultiLineString),
-        ("MULTIPOLYGON(((0 0, 1 0, 1 1, 0 0)))", MultiPolygon),
-        ("GEOMETRYCOLLECTION(POINT(0 0))", GeometryCollection),
+        ("point m (1 2 3)", Point(Dim.XYM, (1, 2, 3))),
+        ("linestring m (1 2 3, 4 5 6)", LineString(Dim.XYM, ((1, 2, 3), (4, 5, 6)))),
+        (
+            "polygon m ((1 2 3, 4 5 6), (7 8 9, 1 1 1))",
+            Polygon(Dim.XYM, (((1, 2, 3), (4, 5, 6)), ((7, 8, 9), (1, 1, 1)))),
+        ),
+        (
+            "multipoint m ((1 2 3), (4 5 6))",
+            MultiPoint(Dim.XYM, ((1, 2, 3), (4, 5, 6))),
+        ),
+        (
+            "multilinestring m ((1 2 3, 4 5 6), (7 8 9, 1 1 1))",
+            MultiLineString(Dim.XYM, (((1, 2, 3), (4, 5, 6)), ((7, 8, 9), (1, 1, 1)))),
+        ),
+        (
+            "multipolygon m (((1 2 3), (4 5 6)), ((7 8 9)))",
+            MultiPolygon(Dim.XYM, ((((1, 2, 3),), ((4, 5, 6),)), (((7, 8, 9),),))),
+        ),
+        (
+            "geometrycollection m (point m empty, point m (1 2 3))",
+            GeometryCollection(
+                Dim.XYM, (Point(Dim.XYM, None), Point(Dim.XYM, (1, 2, 3)))
+            ),
+        ),
+        ("geometrycollection m empty", GeometryCollection(Dim.XYM, ())),
+        (
+            "geometrycollection(point(1 2 3))",
+            GeometryCollection(Dim.XYZ, (Point(Dim.XYZ, (1, 2, 3)),)),
+        ),
     ],
     ids=[
         "point",
@@ -46,11 +69,16 @@ from true_wkt.parse import (
         "multilinestring",
         "multipolygon",
         "geometrycollection",
+        "empty-geometrycollection",
+        "untagged-geometrycollection",
     ],
 )
-def test_parses_each_geometry_type(wkt: str, expected: type) -> None:
-    """Each keyword gives its own type, so no rule builds another type's geometry."""
-    assert isinstance(parse(wkt), expected)
+def test_reads_the_whole_geometry(wkt: str, expected: Geometry) -> None:
+    """The geometry has the text's type, dimension, and every part in order.
+
+    Checking only the type would miss a lost part, e.g., a polygon without its hole.
+    """
+    assert parse(wkt) == expected
 
 
 @pytest.mark.parametrize(
@@ -142,8 +170,21 @@ def test_rejects_a_multipoint_that_mixes_forms(wkt: str) -> None:
         ("LINESTRING M (0 0 100, 1 1)", "every coordinate must carry 3"),
         ("POLYGON((0 0, 1 0, 1 1 1, 0 0))", "every coordinate must carry 2"),
         ("GEOMETRYCOLLECTION(POINT(0 0), POINT Z (1 1 1))", "every member must share"),
+        ("POLYGON((0 0, 1 1), (0 0, 1 1 1))", "every coordinate must carry 2"),
+        ("MULTILINESTRING((0 0, 1 1), (0 0, 1 1 1))", "every coordinate must carry 2"),
+        ("MULTIPOLYGON(((0 0, 1 1), (0 0, 1 1 1)))", "every coordinate must carry 2"),
+        ("GEOMETRYCOLLECTION(LINESTRING(0 0, 1 1 1))", "every coordinate must carry 2"),
     ],
-    ids=["multipoint", "tagged-linestring", "polygon-ring", "collection-member"],
+    ids=[
+        "multipoint",
+        "tagged-linestring",
+        "polygon-ring",
+        "collection-member",
+        "polygon-last-ring",
+        "multilinestring-last-line",
+        "multipolygon-last-ring",
+        "inside-collection-member",
+    ],
 )
 def test_requires_one_dimensionality_throughout(wkt: str, fragment: str) -> None:
     """A geometry with mixed dimensions gets a fault, not coordinates of two lengths."""
@@ -231,20 +272,32 @@ def test_nests_collections() -> None:
     assert isinstance(parsed.geometries[1], GeometryCollection)
 
 
-def test_rejects_a_long_malformed_value_in_linear_time() -> None:
+@pytest.mark.parametrize(
+    ("start", "repeated", "end"),
+    [("MULTIPOINT(", "0 0 , ", "X)"), ("POINT(", "1111", "x 0)")],
+    ids=["many-ordinates", "one-long-ordinate"],
+)
+def test_rejects_a_long_malformed_value_in_linear_time(
+    start: str, repeated: str, end: str
+) -> None:
     """Refusing text takes time linear in its length, however malformed it is.
 
     The text may come from an untrusted source, so a refusal that took quadratic time
     would let one long text tie up the process.
     """
+    # The first parse also builds the parser, which would make the short text look slow.
+    parse("POINT(0 0)")
     elapsed: list[float] = []
 
     for count in (500, 5000):
-        wkt = "MULTIPOINT(" + "0 0 , " * count + "X)"
-        start = time.perf_counter()
+        wkt = start + repeated * count + end
+        began = time.perf_counter()
         parse(wkt)
-        elapsed.append(time.perf_counter() - start)
+        elapsed.append(time.perf_counter() - began)
 
+    # The second text is 10 times as long, so it takes about 10 times as long to refuse
+    # in linear time, and about 100 times in quadratic time. 40 is between the two, with
+    # room for timing noise.
     assert elapsed[1] < elapsed[0] * 40, "rejection is not scaling linearly"
     assert elapsed[1] < 2.0
 
