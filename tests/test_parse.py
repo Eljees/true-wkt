@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import math
 import sys
 import time
+from typing import TYPE_CHECKING
 
 import lark
 import pytest
@@ -21,17 +23,21 @@ from true_wkt.model import (
     Polygon,
     SyntaxFault,
 )
-from true_wkt.ordinates import decimal, decimal_or_non_finite
+from true_wkt.ordinates import decimal_or_non_finite
 from true_wkt.parse import (
     _GRAMMAR,  # pyright: ignore[reportPrivateUsage]
     parse,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 @pytest.mark.parametrize(
     ("wkt", "expected"),
     [
         ("point m (1 2 3)", Point(Dim.XYM, (1, 2, 3))),
+        ("point zm (1e-3 1E+3 3 4)", Point(Dim.XYZM, (0.001, 1000, 3, 4))),
         ("linestring m (1 2 3, 4 5 6)", LineString(Dim.XYM, ((1, 2, 3), (4, 5, 6)))),
         (
             "polygon m ((1 2 3, 4 5 6), (7 8 9, 1 1 1))",
@@ -63,6 +69,7 @@ from true_wkt.parse import (
     ],
     ids=[
         "point",
+        "point-zm-with-exponents",
         "linestring",
         "polygon",
         "multipoint",
@@ -82,21 +89,44 @@ def test_reads_the_whole_geometry(wkt: str, expected: Geometry) -> None:
 
 
 @pytest.mark.parametrize(
-    "keyword",
+    ("keyword", "geometry", "contents"),
     [
-        "POINT",
-        "LINESTRING",
-        "POLYGON",
-        "MULTIPOINT",
-        "MULTILINESTRING",
-        "MULTIPOLYGON",
-        "GEOMETRYCOLLECTION",
+        ("POINT", Point, None),
+        ("LINESTRING", LineString, ()),
+        ("POLYGON", Polygon, ()),
+        ("MULTIPOINT", MultiPoint, ()),
+        ("MULTILINESTRING", MultiLineString, ()),
+        ("MULTIPOLYGON", MultiPolygon, ()),
+        ("GEOMETRYCOLLECTION", GeometryCollection, ()),
+    ],
+    ids=[
+        "point",
+        "linestring",
+        "polygon",
+        "multipoint",
+        "multilinestring",
+        "multipolygon",
+        "geometrycollection",
     ],
 )
-@pytest.mark.parametrize("tag", ["", " Z", " M", " ZM"])
-def test_parses_empty_in_every_type_and_tag(keyword: str, tag: str) -> None:
-    """Every type and tag has an empty form, so none of them refuses `EMPTY`."""
-    assert not isinstance(parse(f"{keyword}{tag} EMPTY"), SyntaxFault | ModelFault)
+@pytest.mark.parametrize(
+    ("tag", "dim"),
+    [("", Dim.XY), (" Z", Dim.XYZ), (" M", Dim.XYM), (" ZM", Dim.XYZM)],
+    ids=["untagged", "z", "m", "zm"],
+)
+def test_parses_empty_in_every_type_and_tag(
+    keyword: str,
+    geometry: Callable[[Dim, object], Geometry],
+    contents: object,
+    tag: str,
+    dim: Dim,
+) -> None:
+    """Every type and tag has an empty form, which keeps its type and its dimension.
+
+    An empty geometry does not contain a coordinate, so only the tag gives the
+    dimension, and checking only that the text is read would miss a lost tag.
+    """
+    assert parse(f"{keyword}{tag} EMPTY") == geometry(dim, contents)
 
 
 @pytest.mark.parametrize(
@@ -154,13 +184,19 @@ def test_accepts_both_multipoint_forms(wkt: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "wkt",
-    ["MULTIPOINT((0 0), 1 1)", "MULTIPOINT(0 0, (1 1))"],
+    ("wkt", "expected"),
+    [
+        ("MULTIPOINT((0 0), 1 1)", SyntaxFault(19, "1", "unexpected '1' here.")),
+        ("MULTIPOINT(0 0, (1 1))", SyntaxFault(17, "(", "unexpected '(' here.")),
+    ],
     ids=["paren-then-bare", "bare-then-paren"],
 )
-def test_rejects_a_multipoint_that_mixes_forms(wkt: str) -> None:
-    """A list uses one form throughout, so a mixture is refused rather than guessed."""
-    assert isinstance(parse(wkt), SyntaxFault)
+def test_rejects_a_multipoint_that_mixes_forms(wkt: str, expected: SyntaxFault) -> None:
+    """A list uses one form throughout, so a mixture is refused rather than guessed.
+
+    The fault points at the first position whose form differs from the one before it.
+    """
+    assert parse(wkt) == expected
 
 
 @pytest.mark.parametrize(
@@ -174,6 +210,7 @@ def test_rejects_a_multipoint_that_mixes_forms(wkt: str) -> None:
         ("MULTILINESTRING((0 0, 1 1), (0 0, 1 1 1))", "every coordinate must carry 2"),
         ("MULTIPOLYGON(((0 0, 1 1), (0 0, 1 1 1)))", "every coordinate must carry 2"),
         ("GEOMETRYCOLLECTION(LINESTRING(0 0, 1 1 1))", "every coordinate must carry 2"),
+        ("GEOMETRYCOLLECTION Z (POINT M (1 2 3))", "every member must share"),
     ],
     ids=[
         "multipoint",
@@ -184,6 +221,7 @@ def test_rejects_a_multipoint_that_mixes_forms(wkt: str) -> None:
         "multilinestring-last-line",
         "multipolygon-last-ring",
         "inside-collection-member",
+        "same-count-different-tags",
     ],
 )
 def test_requires_one_dimensionality_throughout(wkt: str, fragment: str) -> None:
@@ -202,8 +240,20 @@ def test_requires_one_dimensionality_throughout(wkt: str, fragment: str) -> None
         ("1_000", "digit separators"),
         ("٢", "ASCII digits"),
         ("abc", "must be a number"),
+        (".", "must be a number"),
+        ("1e", "must be a number"),
+        ("1;2", "must be a number"),
     ],
-    ids=["nan", "infinity", "separator", "non-ascii-digit", "letters"],
+    ids=[
+        "nan",
+        "infinity",
+        "separator",
+        "non-ascii-digit",
+        "letters",
+        "no-digits",
+        "no-exponent-digits",
+        "semicolon",
+    ],
 )
 def test_explains_what_is_wrong_with_an_ordinate(token: str, fragment: str) -> None:
     """A fault quotes the whole ordinate and gives the most specific explanation."""
@@ -212,14 +262,6 @@ def test_explains_what_is_wrong_with_an_ordinate(token: str, fragment: str) -> N
     assert isinstance(parsed, SyntaxFault)
     assert parsed.token == token
     assert fragment in parsed.detail
-
-
-def test_the_ordinate_parser_decides_whether_nan_is_read() -> None:
-    """The parser that the caller passes decides whether `"nan"` is an ordinate."""
-    assert isinstance(parse("POINT(nan 0)", parse_ordinate=decimal), SyntaxFault)
-    assert isinstance(
-        parse("POINT(nan 0)", parse_ordinate=decimal_or_non_finite), Point
-    )
 
 
 def test_an_overflowing_literal_becomes_infinity() -> None:
@@ -266,10 +308,12 @@ def test_no_two_grammar_rules_compete_for_the_same_text() -> None:
 
 def test_nests_collections() -> None:
     """A collection keeps its members' own structure rather than flattening it."""
+    inner = GeometryCollection(Dim.XY, (Point(Dim.XY, (1, 1)),))
+    outer = GeometryCollection(Dim.XY, (Point(Dim.XY, (0, 0)), inner))
+
     parsed = parse("GEOMETRYCOLLECTION(POINT(0 0), GEOMETRYCOLLECTION(POINT(1 1)))")
 
-    assert isinstance(parsed, GeometryCollection)
-    assert isinstance(parsed.geometries[1], GeometryCollection)
+    assert parsed == outer
 
 
 @pytest.mark.parametrize(
@@ -303,37 +347,104 @@ def test_rejects_a_long_malformed_value_in_linear_time(
 
 
 @pytest.mark.parametrize(
-    "wkt",
+    ("wkt", "expected"),
     [
-        "TRIANGLE((0 0, 1 0, 1 1, 0 0))",
-        "POLYHEDRALSURFACE Z (((0 0 0, 0 0 1, 0 1 1, 0 0 0)))",
-        "TIN Z (((0 0 0, 0 0 1, 0 1 1, 0 0 0)))",
+        (
+            "TRIANGLE((0 0, 1 0, 1 1, 0 0))",
+            SyntaxFault(1, "TRIANGLE", "unexpected 'TRIANGLE' here."),
+        ),
+        (
+            "POLYHEDRALSURFACE Z (((0 0 0, 0 0 1, 0 1 1, 0 0 0)))",
+            SyntaxFault(1, "POLYHEDRALSURFACE", "unexpected 'POLYHEDRALSURFACE' here."),
+        ),
+        (
+            "TIN Z (((0 0 0, 0 0 1, 0 1 1, 0 0 0)))",
+            SyntaxFault(1, "TIN", "unexpected 'TIN' here."),
+        ),
     ],
     ids=["triangle", "polyhedralsurface", "tin"],
 )
-def test_refuses_the_standard_types_that_it_does_not_read(wkt: str) -> None:
-    """The parser refuses three types that the standard defines.
+def test_refuses_the_standard_types_that_it_does_not_read(
+    wkt: str, expected: SyntaxFault
+) -> None:
+    """The parser refuses three types that the standard defines, at their keyword.
 
     When this fails because the parser reads one of them, remove that type here, and
     update `README.md`, `docs/conformance.md`, and the docstring of `Geometry`.
     """
-    assert isinstance(parse(wkt), SyntaxFault)
+    assert parse(wkt) == expected
+
+
+def test_refuses_a_comma_as_a_decimal_point() -> None:
+    """The parser refuses a comma as a decimal point, which the standard's BNF accepts.
+
+    A comma also separates two positions, and nothing tells the two uses apart, as
+    `docs/conformance.md` explains.
+    """
+    expected = SyntaxFault(8, ",", "unexpected ',' here.")
+
+    assert parse("POINT(1,5 2,5)") == expected
+
+
+def test_refuses_an_empty_member() -> None:
+    """The parser refuses an empty member, which the standard's BNF accepts.
+
+    `docs/conformance.md` lists this as a known defect, so the test does not check what
+    the fault says. When this fails because the parser reads the member, replace this
+    test with one that checks the geometry, and update `docs/conformance.md`.
+    """
+    assert isinstance(parse("MULTIPOINT(EMPTY, (1 1))"), SyntaxFault)
 
 
 @pytest.mark.parametrize(
-    ("wkt", "why"),
+    ("wkt", "expected"),
     [
-        ("POINT(1,5 2,5)", "a comma decimal point cannot be told from a separator"),
-        ("MULTIPOINT(EMPTY, (1 1))", "refusing an empty member is a known defect"),
+        ("POINT 1 2", SyntaxFault(7, "1", "unexpected '1' here.")),
+        ("POINT MZ (1 2 3 4)", SyntaxFault(8, "Z", "unexpected 'Z' here.")),
+        ("POINT Z M (1 2 3 4)", SyntaxFault(9, "M", "unexpected 'M' here.")),
+        ("LINESTRING(0 0,, 1 1)", SyntaxFault(16, ",", "unexpected ',' here.")),
+        ("POLYGON((0 0, 1 1),)", SyntaxFault(20, ")", "unexpected ')' here.")),
+        ("MULTIPOLYGON((0 0, 1 1))", SyntaxFault(15, "0", "unexpected '0' here.")),
+        (
+            "GEOMETRYCOLLECTION(EMPTY)",
+            SyntaxFault(20, "EMPTY", "unexpected 'EMPTY' here."),
+        ),
+        (
+            "SRID=4326;POINT(1 2)",
+            SyntaxFault(1, "SRID=4326;POINT", "unexpected 'SRID=4326;POINT' here."),
+        ),
     ],
-    ids=["comma-decimal", "empty-member"],
+    ids=[
+        "no-parentheses",
+        "reversed-tag",
+        "split-tag",
+        "doubled-comma",
+        "trailing-comma",
+        "missing-parentheses",
+        "empty-without-a-keyword",
+        "srid-prefix",
+    ],
 )
-def test_refuses_text_the_bnf_admits(wkt: str, why: str) -> None:
-    """The parser refuses some text that the standard's grammar accepts.
+def test_refuses_text_that_is_almost_wkt(wkt: str, expected: SyntaxFault) -> None:
+    """Text that is one edit away from Well-Known Text gets a fault about that edit.
 
-    `why` gives the reason in short, and `docs/conformance.md` gives it in full.
+    Each text breaks one rule of the grammar, so a change that loosens that rule fails
+    here rather than letting the parser guess what the text means. Checking only that
+    there is a fault would miss one that points at the wrong place.
     """
-    assert isinstance(parse(wkt), SyntaxFault | ModelFault), why
+    assert parse(wkt) == expected
+
+
+def test_locates_a_vertical_tab() -> None:
+    """A vertical tab between two ordinates gets a fault at its column.
+
+    The test checks only the column, because the fault does not quote the character,
+    which `docs/conformance.md` lists as a known defect.
+    """
+    parsed = parse("POINT(1\v2)")
+
+    assert isinstance(parsed, SyntaxFault)
+    assert parsed.column == 8
 
 
 @pytest.mark.parametrize(
@@ -354,21 +465,27 @@ def test_a_digit_run_is_one_token_not_two_ordinates(wkt: str, ordinates: int) ->
 
 
 @pytest.mark.parametrize(
-    "wkt",
+    ("wkt", "expected"),
     [
-        "POINT(10 10)",
-        "LineString ( 10 10, 20 20, 30 40)",
-        "MULTIPOINT((10 10), (20 20))",
+        ("POINT(10 10)", Point(Dim.XY, (10, 10))),
+        (
+            "LineString ( 10 10, 20 20, 30 40)",
+            LineString(Dim.XY, ((10, 10), (20, 20), (30, 40))),
+        ),
+        (
+            "MULTIPOINT((10 10), (20 20))",
+            MultiPoint(Dim.XY, ((10, 10), (20, 20))),
+        ),
     ],
     ids=["point", "linestring", "multipoint"],
 )
-def test_parses_the_standards_own_examples(wkt: str) -> None:
+def test_parses_the_standards_own_examples(wkt: str, expected: Geometry) -> None:
     """The parser reads examples from Table 6 of the standard.
 
     Read literally, the standard's productions do not allow whitespace in a geometry,
     so they refuse these examples.
     """
-    assert not isinstance(parse(wkt), SyntaxFault | ModelFault)
+    assert parse(wkt) == expected
 
 
 def test_only_a_delimiter_separates_two_ordinates() -> None:
@@ -377,8 +494,9 @@ def test_only_a_delimiter_separates_two_ordinates() -> None:
     Otherwise, whether two ordinates need whitespace between them would depend on
     whether the second one starts with a sign.
     """
-    for wkt in ("POINT(123)", "POINT(1-2)"):
-        assert isinstance(parse(wkt), SyntaxFault | ModelFault), wkt
+    expected = SyntaxFault(7, "1-2", "an ordinate must be a number; got '1-2'.")
+
+    assert parse("POINT(1-2)") == expected
 
 
 def test_a_bad_ordinate_is_quoted_whole_not_split() -> None:
@@ -391,24 +509,63 @@ def test_a_bad_ordinate_is_quoted_whole_not_split() -> None:
 
 
 @pytest.mark.parametrize(
-    "wkt",
-    ["LINEARRING(0 0, 1 0, 1 1, 0 0)", "POINT(1d 2)", "POINT(0x1p3 0)"],
+    ("wkt", "expected"),
+    [
+        (
+            "LINEARRING(0 0, 1 0, 1 1, 0 0)",
+            SyntaxFault(1, "LINEARRING", "unexpected 'LINEARRING' here."),
+        ),
+        (
+            "POINT(1d 2)",
+            SyntaxFault(7, "1d", "an ordinate must be a number; got '1d'."),
+        ),
+        (
+            "POINT(0x1p3 0)",
+            SyntaxFault(7, "0x1p3", "an ordinate must be a number; got '0x1p3'."),
+        ),
+    ],
     ids=["linearring", "java-float-suffix", "java-hex-float"],
 )
-def test_refuses_text_that_only_jts_reads(wkt: str) -> None:
+def test_refuses_text_that_jts_reads(wkt: str, expected: SyntaxFault) -> None:
     """Text that JTS reads but the standard does not define is refused.
 
     JTS reads numbers as Java does, with type suffixes and hexadecimal, and it documents
     `LINEARRING` as a non-standard tag.
     """
-    assert isinstance(parse(wkt), SyntaxFault)
+    assert parse(wkt) == expected
 
 
-def test_the_non_finite_extension_is_opt_in_not_default() -> None:
+@pytest.mark.parametrize(
+    ("token", "value"),
+    [("NaN", math.nan), ("-Inf", -math.inf), ("+inf", math.inf)],
+    ids=["nan", "negative-infinity", "positive-infinity"],
+)
+def test_the_non_finite_extension_is_opt_in_not_default(
+    token: str, value: float
+) -> None:
     """`"NaN"` and `"Inf"`, in any case, are read only when the caller asks for them."""
-    for wkt in ("POINT(NaN NaN)", "POINT(-Inf 0)"):
-        assert isinstance(parse(wkt), SyntaxFault), wkt
-        assert isinstance(parse(wkt, parse_ordinate=decimal_or_non_finite), Point), wkt
+    wkt = f"POINT({token} 0)"
+    refused = SyntaxFault(
+        7, token, f"an ordinate must be a finite number; got {token!r}."
+    )
+    accepted = parse(wkt, parse_ordinate=decimal_or_non_finite)
+
+    assert parse(wkt) == refused
+    assert isinstance(accepted, Point)
+    # A NaN does not equal itself, so a plain comparison would fail for that case.
+    assert accepted.coordinate == pytest.approx((value, 0.0), nan_ok=True)
+
+
+@pytest.mark.parametrize("token", ["infin", "null"])
+def test_the_non_finite_extension_accepts_no_other_word(token: str) -> None:
+    """Another word gets a fault, even one that starts like `"infinity"`.
+
+    Python's `float` raises for such a word, so accepting it would make `parse` raise.
+    """
+    parsed = parse(f"POINT({token} 0)", parse_ordinate=decimal_or_non_finite)
+
+    assert isinstance(parsed, SyntaxFault)
+    assert parsed.token == token
 
 
 @pytest.mark.parametrize("wkt", ["", " \n\t"], ids=["empty", "whitespace"])
