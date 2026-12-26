@@ -23,7 +23,7 @@ from true_wkt.model import (
     Polygon,
     SyntaxFault,
 )
-from true_wkt.ordinates import decimal_or_non_finite
+from true_wkt.ordinates import BadOrdinate, decimal_or_non_finite
 from true_wkt.parse import (
     _GRAMMAR,  # pyright: ignore[reportPrivateUsage]
     parse,
@@ -78,6 +78,17 @@ if TYPE_CHECKING:
             "geometrycollection(point(1 2), point(1 2))",
             GeometryCollection(Dim.XY, (Point(Dim.XY, (1, 2)), Point(Dim.XY, (1, 2)))),
         ),
+        ("polygon((1 2), (1 2))", Polygon(Dim.XY, (((1, 2),), ((1, 2),)))),
+        (
+            "multipolygon(((1 2)), ((1 2)))",
+            MultiPolygon(Dim.XY, ((((1, 2),),), (((1, 2),),))),
+        ),
+        (
+            "geometrycollection(geometrycollection(point(1 2)))",
+            GeometryCollection(
+                Dim.XY, (GeometryCollection(Dim.XY, (Point(Dim.XY, (1, 2)),)),)
+            ),
+        ),
     ],
     ids=[
         "point",
@@ -96,6 +107,9 @@ if TYPE_CHECKING:
         "closed-ring",
         "repeated-point",
         "repeated-member",
+        "repeated-ring",
+        "repeated-surface",
+        "collection-of-one-collection",
     ],
 )
 def test_reads_the_whole_geometry(wkt: str, expected: Geometry) -> None:
@@ -257,6 +271,10 @@ def test_rejects_a_multipoint_that_mixes_forms(wkt: str, expected: SyntaxFault) 
             "GEOMETRYCOLLECTION Z (POINT M (1 2 3))",
             "every member must share the collection's XYZ; member 0 is XYM.",
         ),
+        (
+            "GEOMETRYCOLLECTION(GEOMETRYCOLLECTION(LINESTRING(0 0, 1 1 1)))",
+            "every coordinate must carry 2 ordinates for XY; coordinate 1 carries 3.",
+        ),
     ],
     ids=[
         "multipoint",
@@ -268,6 +286,7 @@ def test_rejects_a_multipoint_that_mixes_forms(wkt: str, expected: SyntaxFault) 
         "multipolygon-last-ring",
         "inside-collection-member",
         "same-count-different-tags",
+        "inside-nested-collection",
     ],
 )
 def test_requires_one_dimensionality_throughout(wkt: str, detail: str) -> None:
@@ -623,6 +642,26 @@ def test_the_non_finite_extension_accepts_no_other_word(token: str) -> None:
 
     assert isinstance(parsed, SyntaxFault)
     assert parsed.token == token
+
+
+def test_reads_each_ordinate_with_the_callers_parser() -> None:
+    """A caller's own ordinate parser decides each value, and why one is refused.
+
+    Without it, a caller whose text writes numbers another way, e.g., in hexadecimal,
+    would have to rewrite the text before parsing it.
+    """
+
+    def hexadecimal(token: str) -> float | BadOrdinate:
+        try:
+            return float.fromhex(token)
+        except ValueError:
+            return BadOrdinate(f"not hexadecimal: {token}")
+
+    read = parse("POINT(0x10 0x1p3)", parse_ordinate=hexadecimal)
+    refused = parse("POINT(0x10 xyz)", parse_ordinate=hexadecimal)
+
+    assert read == Point(Dim.XY, (16, 8))
+    assert refused == SyntaxFault(12, "xyz", "not hexadecimal: xyz")
 
 
 @pytest.mark.parametrize("wkt", ["", " \n\t"], ids=["empty", "whitespace"])
