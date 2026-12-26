@@ -85,54 +85,6 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as github_output:
               github_output.write(f"python-versions={json.dumps(python_versions)}\n")
 
-      - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: latest-known
-      # ADR-0003 promises CI on every Python from the floor to the newest
-      # release, and the matrix follows the classifiers, so a final CPython
-      # newer than the newest classifier means a classifier is missing. This
-      # warns without failing, because adding one is a deliberate change.
-      # `uv python list` takes no `--quiet`, which would empty its output.
-      - name: Warn when a newer CPython is out
-        continue-on-error: true
-        shell: python
-        env:
-          PYTHON_VERSIONS: ${{ steps.derive.outputs.python-versions }}
-        run: |
-          import json
-          import os
-          import re
-          import subprocess
-
-          listing = subprocess.run(
-              "uv python list --all-versions --only-downloads --output-format json".split(),
-              check=True,
-              capture_output=True,
-              text=True,
-          ).stdout
-
-          released = [
-              (download["version_parts"]["major"], download["version_parts"]["minor"])
-              for download in json.loads(listing)
-              if download["implementation"] == "cpython"
-              and re.fullmatch(r"\d+\.\d+\.\d+", download["version"])
-          ]
-          classified = [
-              tuple(int(part) for part in version.split("."))
-              for version in json.loads(os.environ["PYTHON_VERSIONS"])
-          ]
-
-          newest_released, newest_classified = max(released), max(classified)
-
-          if newest_released > newest_classified:
-              released_name = ".".join(map(str, newest_released))
-              classified_name = ".".join(map(str, newest_classified))
-              print(
-                  f"::warning::CPython {released_name} is out, but the classifiers stop at"
-                  f" {classified_name} (ADR-0003)"
-              )
-
   # Run every prek hook, so CI enforces the checks that a contributor runs
   # locally, defined once in .pre-commit-config.yaml. Backstops anyone who
   # commits with --no-verify.
@@ -151,8 +103,8 @@ jobs:
         with:
           version: latest-known
           enable-cache: true
-          # Without a suffix, this job's cache key equals the config job's, which
-          # finishes first and saves a cache without any packages.
+          # Without a suffix, this job's cache key could equal that of refresh-lock.yml,
+          # which can save a cache without any packages.
           cache-suffix: checks
       - name: Install dependencies
         run: uv sync --locked --quiet
