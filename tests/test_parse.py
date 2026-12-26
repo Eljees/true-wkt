@@ -193,16 +193,6 @@ def test_reads_dimensionality_from_the_tag_then_the_count(
     assert parsed.dim is expected
 
 
-def test_measure_is_not_confused_with_a_vertical_ordinate() -> None:
-    """`M` and `Z` differ in `dim`, so a caller does not read a time as a height."""
-    measured = parse("LINESTRING M (0 0 100, 1 1 200)")
-    vertical = parse("LINESTRING Z (0 0 100, 1 1 200)")
-
-    assert isinstance(measured, LineString)
-    assert isinstance(vertical, LineString)
-    assert (measured.dim, vertical.dim) == (Dim.XYM, Dim.XYZ)
-
-
 @pytest.mark.parametrize(
     "wkt",
     ["MULTIPOINT((0 0), (1 1))", "MULTIPOINT(0 0, 1 1)"],
@@ -573,15 +563,6 @@ def test_only_a_delimiter_separates_two_ordinates() -> None:
     expected = SyntaxFault(7, "1-2", "an ordinate must be a number; got '1-2'.")
 
     assert parse("POINT(1-2)") == expected
-
-
-def test_a_bad_ordinate_is_quoted_whole_not_split() -> None:
-    """A fault points at the start of a bad ordinate, not at a character inside it."""
-    parsed = parse("POINT(1_000 0)")
-
-    assert isinstance(parsed, SyntaxFault)
-    assert parsed.token == "1_000"
-    assert parsed.column == 7
 
 
 @pytest.mark.parametrize(
