@@ -66,6 +66,18 @@ if TYPE_CHECKING:
             "geometrycollection(point(1 2 3))",
             GeometryCollection(Dim.XYZ, (Point(Dim.XYZ, (1, 2, 3)),)),
         ),
+        ("point(-75.12345678901234 0)", Point(Dim.XY, (-75.12345678901234, 0))),
+        ("linestring(1 2)", LineString(Dim.XY, ((1, 2),))),
+        ("linestring(1 2, 1 2)", LineString(Dim.XY, ((1, 2), (1, 2)))),
+        (
+            "polygon((0 0, 1 0, 1 1, 0 0))",
+            Polygon(Dim.XY, (((0, 0), (1, 0), (1, 1), (0, 0)),)),
+        ),
+        ("multipoint((1 2), (1 2))", MultiPoint(Dim.XY, ((1, 2), (1, 2)))),
+        (
+            "geometrycollection(point(1 2), point(1 2))",
+            GeometryCollection(Dim.XY, (Point(Dim.XY, (1, 2)), Point(Dim.XY, (1, 2)))),
+        ),
     ],
     ids=[
         "point",
@@ -78,12 +90,19 @@ if TYPE_CHECKING:
         "geometrycollection",
         "empty-geometrycollection",
         "untagged-geometrycollection",
+        "negative-ordinate-with-16-digits",
+        "one-vertex",
+        "repeated-vertex",
+        "closed-ring",
+        "repeated-point",
+        "repeated-member",
     ],
 )
 def test_reads_the_whole_geometry(wkt: str, expected: Geometry) -> None:
     """The geometry has the text's type, dimension, and every part in order.
 
-    Checking only the type would miss a lost part, e.g., a polygon without its hole.
+    Checking only the type would miss a lost part, e.g., a polygon without its hole, a
+    minus sign, or a position that repeats an earlier one.
     """
     assert parse(wkt) == expected
 
@@ -616,8 +635,11 @@ def test_reports_text_without_a_geometry(wkt: str) -> None:
 
 
 def test_ignores_newlines_and_tabs_between_tokens() -> None:
-    """Whitespace between tokens is not significant, so text from a file parses."""
-    parsed = parse(" \n\tPOINT\n(1\n2)\n")
+    """Whitespace between tokens is not significant, so text from a file parses.
+
+    A file from Windows ends each line with a carriage return and a newline.
+    """
+    parsed = parse(" \r\n\tPOINT\f(1\r\n2)\n")
 
     assert parsed == Point(dim=Dim.XY, coordinate=(1.0, 2.0))
 
