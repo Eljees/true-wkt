@@ -68,6 +68,29 @@ jobs:
             echo "::error::Tag $TAG does not match pyproject.toml version $VERSION"
             exit 1
           fi
+      # ADR-0003 raises the floor of requires-python in the first release after CPython
+      # ends security support for it, on October 31 of the fifth year after its release.
+      - name: Check that the oldest supported Python still gets security fixes
+        shell: python
+        run: |
+          import datetime
+          import pathlib
+          import re
+          import sys
+          import tomllib
+
+          pyproject = tomllib.loads(pathlib.Path("pyproject.toml").read_text())
+          requires_python = pyproject["project"]["requires-python"]
+          minor = int(re.match(r">=\s*3\.(\d+)", requires_python)[1])
+          # CPython ends security support for 3.N in October of the year 2016 + N.
+          support_ends = datetime.date(2016 + minor, 10, 31)
+
+          if datetime.date.today() > support_ends:
+              sys.exit(
+                  f"CPython ended security support for 3.{minor} on {support_ends};"
+                  f" raise requires-python in pyproject.toml to >=3.{minor + 1}"
+                  " (ADR-0003)"
+              )
       - name: Build distributions
         run: uv build --quiet
       - name: Upload distributions
