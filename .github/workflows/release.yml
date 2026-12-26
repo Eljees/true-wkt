@@ -27,20 +27,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Every branch's history, for the check that the commit is on main.
-          fetch-depth: 0
-      # PyPI never lets a published file be replaced, so refuse a tag on a commit that
-      # is not on main, or on which CI has not passed.
-      - name: Check that the tagged commit is on main
-        run: |
-          if ! git merge-base --is-ancestor HEAD origin/main; then
-            echo "::error::The tagged commit is not on main"
-            exit 1
-          fi
-      # Only the run for a push to main counts. A pull request's run reports on the pull
-      # request's last commit, which a merge commit also puts on main, but it tests that
-      # commit merged with main, so the commit itself may never have been tested. If the
-      # run has not finished, wait for it to pass, and then re-run this job.
+      # PyPI never lets a published file be replaced, so release only a commit that
+      # passed CI on main. A pull request's run does not count, because it tests the
+      # commit merged with main, not the commit itself. If CI is still running, re-run
+      # this job after it passes.
       - name: Check that CI passed on the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
