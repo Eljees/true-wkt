@@ -13,9 +13,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    # ADR-0004's 7-day window: the cooldowns-must-match hook keeps it equal to
-    # `exclude-newer` in pyproject.toml and `update.cooldown_days` in
-    # .pre-commit-config.yaml. Only `default-days` applies here, because the
+    # ADR-0004's 7-day window, the same as `exclude-newer` in pyproject.toml and
+    # `update.cooldown_days` in .pre-commit-config.yaml. The cooldowns-must-match hook
+    # and zizmor check it. Only `default-days` applies here, because the
     # github-actions ecosystem does not support the `semver-*-days` keys.
     cooldown:
       default-days: 7

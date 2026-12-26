@@ -102,9 +102,10 @@ runs the tests with every lower bound, and only a maintainer raises one.
 * The `lowest-direct` job reinstalls its releases with `--no-build`, which fails when
   one of them does not have a wheel for the oldest supported Python.
 * `.github/dependabot.yml` sets `versioning-strategy: lockfile-only` for uv.
-* The `cooldowns-must-match` hook in `.pre-commit-config.yaml` fails unless
-  `exclude-newer`, each Dependabot `cooldown`, and prek's `cooldown_days` have the same
-  number of days, and every Dependabot ecosystem sets a cooldown.
+* The `cooldowns-must-match` hook in `.pre-commit-config.yaml` fails when
+  `exclude-newer`, prek's `cooldown_days`, or every Dependabot `cooldown` is not 7 days.
+  The zizmor hook fails when a Dependabot ecosystem does not set a cooldown, or sets one
+  shorter than 7 days.
 * The tests pass with lark 1.1.3, its lower bound, and a branch that lowers the bound to
   1.1.2 fails the `lowest-direct` job. lark 1.1.2 imports `sre_parse`, which Python 3.15
   does not have. On Python 3.11, where the job runs, that import raises a

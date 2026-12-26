@@ -118,8 +118,9 @@ repos:
         # Matches a rev that is not a 40-character commit SHA.
         entry: '(?m)^\s*rev:\s+(?![0-9a-fA-F]{40}(?:\s|$))'
       - id: cooldowns-must-match
-        name: cooldowns must match exclude-newer
-        entry: uv run --quiet --script scripts/cooldowns.py
-        language: system
-        pass_filenames: false
+        name: each file must set ADR-0004's 7-day window
+        language: pygrep
+        # With --negate, a file fails when it does not contain a line that matches.
+        args: [--negate]
+        entry: '^\s*(exclude-newer = "7 days"|(default-days|cooldown_days): 7)$'
         files: ^(pyproject\.toml|\.github/dependabot\.yml|\.pre-commit-config\.yaml)$

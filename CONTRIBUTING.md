@@ -101,9 +101,6 @@ with a leading underscore tells them where to look.
   `true_wkt/__init__.py`.
 * A test may import a module-private name to test it directly. So before changing a
   module-private name, search the tests as well as its enclosing module.
-* A script under `scripts/` is a module too, so a module-level name that only the script
-  uses takes a leading underscore. The exception is `main`, the script's entry point,
-  which keeps the bare name that readers look for.
 
 ## Tests
 

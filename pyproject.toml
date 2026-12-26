@@ -53,7 +53,7 @@ dev = [
 ]
 
 [tool.basedpyright]
-include = ["scripts", "src", "tests"]
+include = ["src", "tests"]
 reportUnnecessaryTypeIgnoreComment = "error"
 typeCheckingMode = "strict"
 
@@ -67,19 +67,19 @@ exclude_also = ['assert_never\(']
 show_missing = true
 
 [tool.mypy]
-files = ["scripts", "src", "tests"]
+files = ["src", "tests"]
 strict = true
 
 [tool.pyrefly]
 preset = "strict"
-project_includes = ["scripts", "src", "tests"]
+project_includes = ["src", "tests"]
 search_path = ["src", "tests"]
 
 [tool.pytest.ini_options]
 addopts = ["--doctest-glob=*.md", "--doctest-modules", "--strict-markers"]
 doctest_optionflags = ["NORMALIZE_WHITESPACE"]
 filterwarnings = ["error"]
-testpaths = ["README.md", "docs/conformance.md", "scripts", "src", "tests"]
+testpaths = ["README.md", "docs/conformance.md", "src", "tests"]
 xfail_strict = true
 
 [tool.ruff]
@@ -103,7 +103,7 @@ convention = "numpy"
 unused-ignore-comment = "error"
 
 [tool.ty.src]
-include = ["scripts", "src", "tests"]
+include = ["src", "tests"]
 
 [tool.uv]
 # The 7-day window of ADR-0004, the same as the Dependabot cooldowns in
