@@ -32,20 +32,26 @@ geometrycollection: "GEOMETRYCOLLECTION"i [dim] (empty | "(" geometries ")")
 // for each tag).
 dim: "ZM"i -> zm | "Z"i -> z | "M"i -> m
 
+// One or more items with commas between them. Every list uses this rule, so a change to
+// it changes them all. When a rule's name starts with `_`, lark passes its values to
+// the rule that uses it, so `_Build` does not need a method for it.
+_list{item}: item ("," item)*
+
 coord: ORDINATE+
-coords: coord ("," coord)*
+coords: _list{coord}
 ring: "(" coords ")"
-rings: ring ("," ring)*
+rings: _list{ring}
 surface: "(" rings ")"
-surfaces: surface ("," surface)*
-geometries: geometry ("," geometry)*
+surfaces: _list{surface}
+geometries: _list{geometry}
 
 // Section 7.2.2 has only the parenthesized form, because <multipoint text> is built
 // from <point text>, which has parentheses of its own. GEOS and PostGIS also read the
 // bare form. A list cannot mix the two, because each form has a rule of its own.
 ?points: paren_points | bare_points
-paren_points: "(" coord ")" ("," "(" coord ")")*
-bare_points: coord ("," coord)*
+paren_points: _list{_paren_point}
+bare_points: _list{coord}
+_paren_point: "(" coord ")"
 
 ORDINATE: /[^\s(),]+/
 
