@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      checks: read
       contents: read
     steps:
       - name: Check out repository
@@ -28,12 +29,27 @@ jobs:
           persist-credentials: false
           # Every branch's history, for the check that the commit is on main.
           fetch-depth: 0
-      # The ruleset for main requires CI to pass, and PyPI never lets a published
-      # file be replaced, so refuse a tag on a commit that is not on main.
+      # PyPI never lets a published file be replaced, so refuse a tag on a commit that
+      # is not on main, or on which CI has not passed. Both checks are needed, because
+      # CI also runs on a pull request's commits, and because merging a pull request
+      # creates a commit on main before CI runs on it.
       - name: Check that the tagged commit is on main
         run: |
           if ! git merge-base --is-ancestor HEAD origin/main; then
             echo "::error::The tagged commit is not on main"
+            exit 1
+          fi
+      # `Required checks` is the job in ci.yml that fails unless every other job passes.
+      # If it is still running, wait for it to pass, and then re-run this job.
+      - name: Check that CI passed on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA="$(git rev-parse HEAD)"
+          PASSED="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?check_name=Required%20checks" \
+            --jq '[.check_runs[].conclusion] | length > 0 and all(. == "success")')"
+          if [ "$PASSED" != "true" ]; then
+            echo "::error::CI has not passed on the tagged commit"
             exit 1
           fi
       # `latest-known` installs the newest uv whose checksums this setup-uv
