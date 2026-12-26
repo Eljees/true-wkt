@@ -15,7 +15,11 @@
 // When text fits a rule, lark calls the method of `_Build` (in parse.py) with the
 // rule's name, e.g., `point(tag, body)`. The arguments are the values of the rules and
 // the ORDINATE tokens inside that rule. Fixed text in quotes, e.g., "POINT"i, does
-// not give an argument.
+// not give an argument. Two notations change which method lark calls:
+//
+//   - `?` before a rule's name, e.g., `?ring`, passes on the rule's value without
+//     calling a method, when the rule has exactly one value.
+//   - `->` after a rule's text, e.g., `-> coords`, calls the method with that name.
 
 ?geometry: point | linestring | polygon | multipoint | multilinestring
          | multipolygon | geometrycollection
@@ -39,18 +43,17 @@ _list{item}: item ("," item)*
 
 coord: ORDINATE+
 coords: _list{coord}
-ring: "(" coords ")"
+?ring: "(" coords ")"
 rings: _list{ring}
-surface: "(" rings ")"
+?surface: "(" rings ")"
 surfaces: _list{surface}
 geometries: _list{geometry}
 
 // Section 7.2.2 has only the parenthesized form, because <multipoint text> is built
 // from <point text>, which has parentheses of its own. GEOS and PostGIS also read the
 // bare form. A list cannot mix the two, because each form has a rule of its own.
-?points: paren_points | bare_points
-paren_points: _list{_paren_point}
-bare_points: _list{coord}
+?points: _list{_paren_point} -> coords
+       | _list{coord} -> coords
 _paren_point: "(" coord ")"
 
 ORDINATE: /[^\s(),]+/

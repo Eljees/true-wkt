@@ -111,8 +111,8 @@ def parse(text: str, *, parse_ordinate: OrdinateParser = decimal) -> Parsed:
             "Geometry",
             _parser_for(parse_ordinate).parse(text),  # pyright: ignore[reportUnknownMemberType]
         )
-    except _OrdinateError as fault:
-        return SyntaxFault(column=fault.column, token=fault.token, detail=fault.detail)
+    except _OrdinateError as error:
+        return error.fault
     except UnexpectedInput as fault:
         return _syntax_fault(fault)
 
@@ -154,26 +154,20 @@ def _syntax_fault(fault: UnexpectedInput) -> SyntaxFault:
 
 
 class _OrdinateError(Exception):
-    """An ordinate that the caller's ordinate parser refuses.
+    """Stop the parse at a bad ordinate, with the fault for `parse` to return.
 
-    `_Build` raises it to stop the parse, and `parse` turns it into a value. lark calls
-    `_Build` during the parse, so an exception is the only way for `_Build` to stop it.
+    lark calls `_Build` during the parse, so raising an exception is the only way for
+    `_Build` to stop it. `parse` catches this one and returns its `fault`.
 
     Attributes
     ----------
-    column
-        The 1-based column of the ordinate.
-    token
-        The ordinate, as the text gives it.
-    detail
-        What is wrong, in words for whoever wrote the text.
+    fault
+        What is wrong with the ordinate, and where.
     """
 
-    def __init__(self, column: int, token: str, detail: str) -> None:
-        super().__init__(detail)
-        self.column = column
-        self.token = token
-        self.detail = detail
+    def __init__(self, fault: SyntaxFault) -> None:
+        super().__init__(fault.detail)
+        self.fault = fault
 
 
 @v_args(inline=True)
@@ -207,7 +201,9 @@ class _Build(Transformer[Token, Geometry]):
 
             if isinstance(value, BadOrdinate):
                 raise _OrdinateError(
-                    column=token.column or 0, token=str(token), detail=value.detail
+                    SyntaxFault(
+                        column=token.column or 0, token=str(token), detail=value.detail
+                    )
                 )
 
             values.append(value)
@@ -217,16 +213,8 @@ class _Build(Transformer[Token, Geometry]):
     def coords(self, *coords: Coordinate) -> tuple[Coordinate, ...]:
         return coords
 
-    def ring(self, coords: tuple[Coordinate, ...]) -> tuple[Coordinate, ...]:
-        return coords
-
     def rings(
         self, *rings: tuple[Coordinate, ...]
-    ) -> tuple[tuple[Coordinate, ...], ...]:
-        return rings
-
-    def surface(
-        self, rings: tuple[tuple[Coordinate, ...], ...]
     ) -> tuple[tuple[Coordinate, ...], ...]:
         return rings
 
@@ -234,12 +222,6 @@ class _Build(Transformer[Token, Geometry]):
         self, *items: tuple[tuple[Coordinate, ...], ...]
     ) -> tuple[tuple[tuple[Coordinate, ...], ...], ...]:
         return items
-
-    def paren_points(self, *coords: Coordinate) -> tuple[Coordinate, ...]:
-        return coords
-
-    def bare_points(self, *coords: Coordinate) -> tuple[Coordinate, ...]:
-        return coords
 
     def geometries(self, *items: Geometry) -> tuple[Geometry, ...]:
         return items
