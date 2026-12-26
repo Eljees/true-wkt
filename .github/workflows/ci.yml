@@ -120,8 +120,7 @@ jobs:
       - name: Scan every commit for secrets
         run: uv run --quiet prek run --hook-stage manual gitleaks-history --all-files
 
-  # Type-check on every supported Python. mypy, basedpyright, and pyrefly block,
-  # and ty informs (continue-on-error).
+  # Type-check on every supported Python. Each type checker blocks.
   typecheck:
     needs: config
     runs-on: ubuntu-latest
@@ -151,8 +150,7 @@ jobs:
         run: uv run --quiet pyrefly check
       # Without --python-version, ty checks every leg with the minimum of
       # requires-python, not the leg's Python.
-      - name: Type-check (ty, informational)
-        continue-on-error: true
+      - name: Type-check (ty)
         env:
           PYTHON_VERSION: ${{ matrix.python-version }}
         run: uv run --quiet ty check --python-version "$PYTHON_VERSION"

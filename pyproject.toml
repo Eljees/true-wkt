@@ -100,7 +100,7 @@ extend-select = ["B", "D2", "D3", "D4", "E501", "I", "INP", "RUF", "T10", "UP"]
 convention = "numpy"
 
 [tool.ty.rules]
-unused-ignore-comment = "error"
+all = "error"
 
 [tool.ty.src]
 include = ["src", "tests"]

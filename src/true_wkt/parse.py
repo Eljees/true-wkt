@@ -314,7 +314,7 @@ def _first(items: tuple[_T, ...] | None) -> _T | None:
     >>> print(_first(None))
     None
     """
-    return items[0] if items else None
+    return items[0] if items else None  # ty: ignore[truthiness-test-of-none-union]
 
 
 def _dimension(tag: Dim | None, sample: Coordinate | None) -> Dim:

@@ -21,8 +21,7 @@ formats the code, and checks of `uv.lock`, the GitHub workflows, and secrets.
   unstaged, so `git add` the fix and commit again.
 * The hooks leave out the tests and the type checkers, because each depends on the
   Python version. Run them with `uv run pytest`, `uv run mypy`, `uv run basedpyright`,
-  `uv run pyrefly check`, and `uv run ty check`. A failure in any but ty fails CI, which
-  reports ty's findings without failing.
+  `uv run pyrefly check`, and `uv run ty check`. A failure in any of them fails CI.
 * CI runs the tests and the type checkers on every supported Python. To apply a newer
   Python's rules locally, pass its version, e.g.,
   `uv run basedpyright --pythonversion 3.15`, `uv run mypy --python-version 3.15`,
