@@ -200,17 +200,44 @@ def test_rejects_a_multipoint_that_mixes_forms(wkt: str, expected: SyntaxFault) 
 
 
 @pytest.mark.parametrize(
-    ("wkt", "fragment"),
+    ("wkt", "detail"),
     [
-        ("MULTIPOINT(0 0, 1 1 1)", "every coordinate must carry 2"),
-        ("LINESTRING M (0 0 100, 1 1)", "every coordinate must carry 3"),
-        ("POLYGON((0 0, 1 0, 1 1 1, 0 0))", "every coordinate must carry 2"),
-        ("GEOMETRYCOLLECTION(POINT(0 0), POINT Z (1 1 1))", "every member must share"),
-        ("POLYGON((0 0, 1 1), (0 0, 1 1 1))", "every coordinate must carry 2"),
-        ("MULTILINESTRING((0 0, 1 1), (0 0, 1 1 1))", "every coordinate must carry 2"),
-        ("MULTIPOLYGON(((0 0, 1 1), (0 0, 1 1 1)))", "every coordinate must carry 2"),
-        ("GEOMETRYCOLLECTION(LINESTRING(0 0, 1 1 1))", "every coordinate must carry 2"),
-        ("GEOMETRYCOLLECTION Z (POINT M (1 2 3))", "every member must share"),
+        (
+            "MULTIPOINT(0 0, 1 1 1)",
+            "every coordinate must carry 2 ordinates for XY; coordinate 1 carries 3.",
+        ),
+        (
+            "LINESTRING M (0 0 100, 1 1)",
+            "every coordinate must carry 3 ordinates for XYM; coordinate 1 carries 2.",
+        ),
+        (
+            "POLYGON((0 0, 1 0, 1 1 1, 0 0))",
+            "every coordinate must carry 2 ordinates for XY; coordinate 2 carries 3.",
+        ),
+        (
+            "GEOMETRYCOLLECTION(POINT(0 0), POINT Z (1 1 1))",
+            "every member must share the collection's XY; member 1 is XYZ.",
+        ),
+        (
+            "POLYGON((0 0, 1 1), (0 0, 1 1 1))",
+            "every coordinate must carry 2 ordinates for XY; coordinate 3 carries 3.",
+        ),
+        (
+            "MULTILINESTRING((0 0, 1 1), (0 0, 1 1 1))",
+            "every coordinate must carry 2 ordinates for XY; coordinate 3 carries 3.",
+        ),
+        (
+            "MULTIPOLYGON(((0 0, 1 1), (0 0, 1 1 1)))",
+            "every coordinate must carry 2 ordinates for XY; coordinate 3 carries 3.",
+        ),
+        (
+            "GEOMETRYCOLLECTION(LINESTRING(0 0, 1 1 1))",
+            "every coordinate must carry 2 ordinates for XY; coordinate 1 carries 3.",
+        ),
+        (
+            "GEOMETRYCOLLECTION Z (POINT M (1 2 3))",
+            "every member must share the collection's XYZ; member 0 is XYM.",
+        ),
     ],
     ids=[
         "multipoint",
@@ -224,12 +251,12 @@ def test_rejects_a_multipoint_that_mixes_forms(wkt: str, expected: SyntaxFault) 
         "same-count-different-tags",
     ],
 )
-def test_requires_one_dimensionality_throughout(wkt: str, fragment: str) -> None:
-    """A geometry with mixed dimensions gets a fault, not coordinates of two lengths."""
-    parsed = parse(wkt)
+def test_requires_one_dimensionality_throughout(wkt: str, detail: str) -> None:
+    """A geometry with mixed dimensions gets a fault, not coordinates of two lengths.
 
-    assert isinstance(parsed, ModelFault)
-    assert fragment in parsed.detail
+    Checking only part of the fault would miss one that blames the wrong coordinate.
+    """
+    assert parse(wkt) == ModelFault("uniform dimension", detail)
 
 
 @pytest.mark.parametrize(
@@ -400,6 +427,13 @@ def test_refuses_an_empty_member() -> None:
     ("wkt", "expected"),
     [
         ("POINT 1 2", SyntaxFault(7, "1", "unexpected '1' here.")),
+        ("LINESTRING 0 0, 1 1)", SyntaxFault(12, "0", "unexpected '0' here.")),
+        ("POLYGON (0 0, 1 1))", SyntaxFault(10, "0", "unexpected '0' here.")),
+        ("MULTILINESTRING (0 0, 1 1))", SyntaxFault(18, "0", "unexpected '0' here.")),
+        (
+            "GEOMETRYCOLLECTION POINT(0 0))",
+            SyntaxFault(20, "POINT", "unexpected 'POINT' here."),
+        ),
         ("POINT MZ (1 2 3 4)", SyntaxFault(8, "Z", "unexpected 'Z' here.")),
         ("POINT Z M (1 2 3 4)", SyntaxFault(9, "M", "unexpected 'M' here.")),
         ("LINESTRING(0 0,, 1 1)", SyntaxFault(16, ",", "unexpected ',' here.")),
@@ -416,6 +450,10 @@ def test_refuses_an_empty_member() -> None:
     ],
     ids=[
         "no-parentheses",
+        "linestring-not-opened",
+        "polygon-not-opened",
+        "multilinestring-not-opened",
+        "geometrycollection-not-opened",
         "reversed-tag",
         "split-tag",
         "doubled-comma",
@@ -602,6 +640,11 @@ def test_overlapping_parses_do_not_mix() -> None:
     outer, inner = template.format("Z", "1 2 3"), template.format("M", "4 5 6")
     expected_outer, expected_inner = parse(outer), parse(inner)
     inners: set[object] = set()
+
+    # Without these, the test would also pass when both texts are refused, because
+    # equal faults compare equal, and no geometry would have been built.
+    assert isinstance(expected_outer, GeometryCollection)
+    assert isinstance(expected_inner, GeometryCollection)
 
     # Python calls this at each function call and return during the outer parse, so
     # the overlaps do not depend on when threads switch.
