@@ -26,7 +26,6 @@ from typing import Protocol
 # one long token tie up the process.
 _DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 _NON_FINITE = re.compile(r"[+-]?(?:nan|inf(?:inity)?)", re.IGNORECASE)
-_UNDERSCORE_BETWEEN_DIGITS = re.compile(r"[0-9]_[0-9]")
 
 
 @dataclass(frozen=True)
@@ -176,7 +175,7 @@ def _diagnose(token: str) -> str:
     if _NON_FINITE.fullmatch(token):
         return f"an ordinate must be a finite number; got {token!r}."
 
-    if _UNDERSCORE_BETWEEN_DIGITS.search(token):
+    if "_" in token and _DECIMAL.fullmatch(token.replace("_", "")):
         return f"an ordinate must not use digit separators; got {token!r}."
 
     if not token.isascii():
