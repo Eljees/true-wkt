@@ -200,16 +200,17 @@ jobs:
       - name: Install dependencies (highest, from lockfile)
         if: matrix.resolution == 'highest'
         run: uv sync --locked --quiet
-      - name: Install dependencies (lowest-direct lower bounds)
+      # Lock first, because `uv sync --no-build` on its own skips a lower bound that
+      # has no wheel for this Python, and installs a newer release instead.
+      - name: Lock the lowest-direct lower bounds
         if: matrix.resolution == 'lowest-direct'
-        run: uv sync --quiet
-      # The runner has a C compiler, so the install above builds a release that has
-      # no wheel for this Python, and a consumer without a compiler could not
-      # install it. This reinstalls the same releases and refuses to build one.
-      - name: Check that every dependency installs from a wheel
+        run: uv lock --quiet
+      # The runner has a C compiler, but a consumer may not, so refuse to build a
+      # release that has no wheel for this Python.
+      - name: Install dependencies (lowest-direct lower bounds, wheels only)
         if: matrix.resolution == 'lowest-direct'
         run: uv sync --frozen --no-build --quiet
-      # The lowest-direct sync rewrites uv.lock, so no committed file records
+      # The lowest-direct lock rewrites uv.lock, so no committed file records
       # the versions this job tests.
       - name: List the locked direct dependency versions
         if: matrix.resolution == 'lowest-direct'

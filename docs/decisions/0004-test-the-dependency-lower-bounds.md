@@ -99,8 +99,8 @@ runs the tests with every lower bound, and only a maintainer raises one.
 * The `test` job in `.github/workflows/ci.yml` runs `highest` on every supported Python
   and `lowest-direct` on the oldest, and the "Required checks" job fails when either
   does.
-* The `lowest-direct` job reinstalls its releases with `--no-build`, which fails when
-  one of them does not have a wheel for the oldest supported Python.
+* The `lowest-direct` job installs its releases with `--no-build`, which fails when one
+  of them does not have a wheel for the oldest supported Python.
 * `.github/dependabot.yml` sets `versioning-strategy: lockfile-only` for uv.
 * The `cooldowns-must-match` hook in `.pre-commit-config.yaml` fails when
   `exclude-newer`, prek's `cooldown_days`, or every Dependabot `cooldown` is not 7 days.
