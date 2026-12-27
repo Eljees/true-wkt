@@ -25,8 +25,7 @@ of these:
 * **High speed**, e.g., for very long texts, because Shapely's parser is compiled, and
   `true-wkt` is not
 
-[ADR-0005](docs/decisions/0005-write-a-new-wkt-reader.md) compares `true-wkt` with the
-alternatives.
+[ADR-0005] compares `true-wkt` with the alternatives.
 
 ## Usage
 
@@ -61,8 +60,8 @@ Point(dim=<Dim.XY: ''>, coordinate=(nan, 0.0))
 
 ```
 
-[Conformance to the WKT standard](docs/conformance.md) lists what `true-wkt` accepts and
-refuses, and where it differs from the standard.
+[Conformance to the WKT standard] lists what `true-wkt` accepts and refuses, and where
+it differs from the standard.
 
 ## Not supported yet
 
@@ -71,4 +70,8 @@ the other three: `TRIANGLE`, `POLYHEDRALSURFACE`, and `TIN`.
 
 ## License
 
-[MIT](LICENSE)
+[MIT]
+
+[ADR-0005]: https://github.com/chuckwondo/true-wkt/blob/main/docs/decisions/0005-write-a-new-wkt-reader.md
+[Conformance to the WKT standard]: https://github.com/chuckwondo/true-wkt/blob/main/docs/conformance.md
+[MIT]: https://github.com/chuckwondo/true-wkt/blob/main/LICENSE
