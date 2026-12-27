@@ -48,6 +48,8 @@ from true_wkt.model import (
 from true_wkt.ordinates import BadOrdinate, decimal
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from true_wkt.ordinates import OrdinateParser
 
 _GRAMMAR = (Path(__file__).parent / "wkt.lark").read_text()
@@ -243,13 +245,17 @@ class _Build(Transformer[Token, Geometry]):
     def polygon(
         self, tag: Dim | None, body: tuple[tuple[Coordinate, ...], ...] | None
     ) -> Polygon:
-        return Polygon(dim=_dimension(tag, _first(_first(body))), rings=body or ())
+        rings = body or ()
+
+        return Polygon(dim=_dimension(tag, _first_coordinate(rings)), rings=rings)
 
     def multilinestring(
         self, tag: Dim | None, body: tuple[tuple[Coordinate, ...], ...] | None
     ) -> MultiLineString:
+        lines = body or ()
+
         return MultiLineString(
-            dim=_dimension(tag, _first(_first(body))), lines=body or ()
+            dim=_dimension(tag, _first_coordinate(lines)), lines=lines
         )
 
     def multipolygon(
@@ -257,9 +263,10 @@ class _Build(Transformer[Token, Geometry]):
         tag: Dim | None,
         body: tuple[tuple[tuple[Coordinate, ...], ...], ...] | None,
     ) -> MultiPolygon:
-        sample = _first(_first(_first(body)))
+        surfaces = body or ()
+        sample = _first_coordinate(ring for surface in surfaces for ring in surface)
 
-        return MultiPolygon(dim=_dimension(tag, sample), surfaces=body or ())
+        return MultiPolygon(dim=_dimension(tag, sample), surfaces=surfaces)
 
     def geometrycollection(
         self, tag: Dim | None, body: tuple[Geometry, ...] | None
@@ -316,6 +323,29 @@ def _first(items: tuple[_T, ...] | None) -> _T | None:
     None
     """
     return items[0] if items else None  # ty: ignore[truthiness-test-of-none-union]
+
+
+def _first_coordinate(parts: Iterable[tuple[Coordinate, ...]]) -> Coordinate | None:
+    """Find a sample for dimension inference past any empty lines or rings.
+
+    Parameters
+    ----------
+    parts
+        The lines or rings in the order in which they appear in the text.
+
+    Returns
+    -------
+    coordinate :
+        The first coordinate, or `None` when no part contains one.
+
+    Examples
+    --------
+    >>> _first_coordinate(((), ((1.0, 2.0, 3.0),)))
+    (1.0, 2.0, 3.0)
+    >>> print(_first_coordinate(((), ())))
+    None
+    """
+    return next((part[0] for part in parts if part), None)
 
 
 def _dimension(tag: Dim | None, sample: Coordinate | None) -> Dim:

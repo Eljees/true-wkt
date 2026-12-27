@@ -56,6 +56,7 @@ them:
 | `Z`, `M`, and `ZM` tags (Sections 7.2.3 to 7.2.5) | read, and recorded as `Dim` |
 | A tag without a space before it (`POINTZ`), as in the note in Section 7.2.6 | accepted |
 | `EMPTY` for every type that true-wkt reads, with or without a tag | read |
+| `EMPTY` for a ring of a polygon, a line of a multilinestring, or a polygon of a multipolygon (Section 7.2.2) | read as an empty tuple in its original position |
 | Three ordinates without a tag, which is not in the BNF | accepted by default, which is a known defect, and read as `Z` |
 | Four ordinates without a tag, which is not in the BNF | accepted by default, which is a known defect, and read as `ZM` |
 | A collection without a tag whose members have one, e.g., `GEOMETRYCOLLECTION(POINT Z (1 2 3))`, which is not in the BNF | accepted by default, which is a known defect, and read as if the collection had the same tag |
@@ -292,10 +293,8 @@ refuses `POINT(. 0)` and accepts `POINT(1. 0)` and `POINT(.5 0)`.
   tag. It should refuse all three unless the caller asks for them, as it does for `nan`.
   The geometry does not show which form the text used, so a caller cannot refuse them
   afterward.
-* **`EMPTY` as a member of a geometry.** The BNF accepts `EMPTY` in place of any member
-  of a multipoint, multilinestring, or multipolygon, or any ring of a polygon, e.g.,
-  `MULTIPOINT(EMPTY, (1 1))`. true-wkt refuses it, which is a defect rather than a
-  choice, because it reads `POINT EMPTY`.
+* **`EMPTY` as a member of a multipoint.** The BNF accepts `EMPTY` in place of any
+  point of a multipoint, e.g., `MULTIPOINT(EMPTY, (1 1))`. true-wkt refuses it.
 * **Letters outside ASCII in a keyword.** true-wkt reads `POıNT(0 0)`, with a dotless
   `ı`, as `POINT(0 0)`, because it ignores case by Unicode's rules. The BNF's keywords
   have only ASCII letters.
