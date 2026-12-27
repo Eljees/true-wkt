@@ -1,12 +1,13 @@
 """Reads Well-Known Text into a geometry, or into the reason that it is not one.
 
-The grammar in `wkt.lark` describes the text's structure, and this module checks two
-rules that the grammar does not. A function that the caller chooses parses each
-ordinate, so that a fault quotes a bad ordinate whole, rather than from the first
-character that the grammar does not expect. Every coordinate of a geometry must also
-contain the same ordinates, those of the geometry's tag (OGC 06-103r4 Section 7.2.1).
-That rule relates one coordinate to the next, which a context-free grammar can do only
-with a separate set of rules for each tag.
+The grammar in `wkt.lark` describes the text's structure, and this module checks the
+rules that the grammar does not. The grammar passes on each ordinate whole, so that a
+fault can quote all of a bad one, rather than only its first wrong character. This
+module refuses an ordinate that contains whitespace, and a function that the caller
+chooses parses every other one. Every coordinate of a geometry must also contain the
+same ordinates, those of the geometry's tag (OGC 06-103r4 Section 7.2.1). That rule
+relates one coordinate to the next, which a context-free grammar can do only with a
+separate set of rules for each tag.
 
 The time that a parse takes grows linearly with the length of the text, because the
 grammar is LALR(1), and the ordinate parsers parse each ordinate once. So text from an
@@ -15,6 +16,7 @@ untrusted source can make a parse slow only by being long.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -24,7 +26,6 @@ from lark import (
     Lark,
     Token,
     Transformer,
-    UnexpectedInput,
     UnexpectedToken,
     v_args,  # pyright: ignore[reportUnknownVariableType]
 )
@@ -51,6 +52,7 @@ if TYPE_CHECKING:
     from true_wkt.ordinates import OrdinateParser
 
 _GRAMMAR = (Path(__file__).parent / "wkt.lark").read_text()
+_WHITESPACE = re.compile(r"\s")
 _T = TypeVar("_T")
 
 
@@ -113,13 +115,15 @@ def parse(text: str, *, parse_ordinate: OrdinateParser = decimal) -> Parsed:
         )
     except _OrdinateError as error:
         return error.fault
-    except UnexpectedInput as fault:
+    # lark also has UnexpectedCharacters, for a character that no token can contain, but
+    # every character is either in a token of the grammar or skipped.
+    except UnexpectedToken as fault:
         return _syntax_fault(fault)
 
     return _check_dimension(geometry) or geometry
 
 
-def _syntax_fault(fault: UnexpectedInput) -> SyntaxFault:
+def _syntax_fault(fault: UnexpectedToken) -> SyntaxFault:
     """Describe a parse failure in terms of the text, not the parser.
 
     Parameters
@@ -133,11 +137,6 @@ def _syntax_fault(fault: UnexpectedInput) -> SyntaxFault:
         The same failure, with its position and an explanation for whoever wrote the
         text.
     """
-    if not isinstance(fault, UnexpectedToken):
-        return SyntaxFault(
-            column=fault.column, token=None, detail="unrecognized text here."
-        )
-
     token = cast("Token", fault.token)
 
     # The type, because the text itself can contain "$END".
@@ -195,14 +194,24 @@ class _Build(Transformer[Token, Geometry]):
     def m(self) -> Dim:
         return Dim.XYM
 
-    def coord(self, *tokens: Token) -> Coordinate:
-        return tuple(self._ordinate(token) for token in tokens)
+    def coord(self, *ordinates: float) -> Coordinate:
+        return ordinates
 
-    def _ordinate(self, token: Token) -> float:
+    # lark calls this as soon as the grammar accepts an ORDINATE token, before it reads
+    # the next token, so a bad ordinate gets the fault even when the next token is also
+    # wrong.
+    def ORDINATE(self, token: Token) -> float:
         # A Token is a str, but its repr is `Token('ORDINATE', 'nan')`, which would show
         # in a fault that quotes it.
         text = str(token)
-        value = self._parse_ordinate(text)
+
+        # Python's `float` strips most whitespace, so a caller's parser that uses it
+        # would read an ordinate that contains, e.g., a no-break space.
+        value = (
+            BadOrdinate(f"unexpected whitespace in {text!r}.")
+            if _WHITESPACE.search(text)
+            else self._parse_ordinate(text)
+        )
 
         if isinstance(value, BadOrdinate):
             raise _OrdinateError(
@@ -294,7 +303,13 @@ def _parser_for(parse_ordinate: OrdinateParser) -> Lark:
         The parser, which builds geometries as it reads.
     """
     return Lark(
-        _GRAMMAR, start="geometry", parser="lalr", transformer=_Build(parse_ordinate)
+        _GRAMMAR,
+        start="geometry",
+        parser="lalr",
+        transformer=_Build(parse_ordinate),
+        # Without this, a keyword also matches letters outside ASCII, e.g., a dotless i
+        # (U+0131) as the `I` of `POINT`.
+        g_regex_flags=re.ASCII,
     )
 
 

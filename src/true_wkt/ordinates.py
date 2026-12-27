@@ -25,8 +25,9 @@ from typing import Protocol
 # quadratic in its length. The text may come from an untrusted source, so that would let
 # one long token tie up the process.
 _DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
-_NON_FINITE = re.compile(r"[+-]?(?:nan|inf(?:inity)?)", re.IGNORECASE)
-_UNDERSCORE_BETWEEN_DIGITS = re.compile(r"[0-9]_[0-9]")
+# Without ASCII, IGNORECASE also matches letters that `float` raises for, e.g., a
+# dotless i (U+0131) as the `i` of `inf`.
+_NON_FINITE = re.compile(r"[+-]?(?:nan|inf(?:inity)?)", re.IGNORECASE | re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,8 @@ class BadOrdinate:
 
 class OrdinateParser(Hashable, Protocol):
     """A function that parses one ordinate: it returns the value, or why it is not one.
+
+    `parse` refuses an ordinate that contains whitespace without calling it.
 
     It must be hashable, because `parse` caches what it builds for each ordinate parser.
     Every function is hashable. To use an instance of a dataclass that defines
@@ -176,7 +179,7 @@ def _diagnose(token: str) -> str:
     if _NON_FINITE.fullmatch(token):
         return f"an ordinate must be a finite number; got {token!r}."
 
-    if _UNDERSCORE_BETWEEN_DIGITS.search(token):
+    if "_" in token and _DECIMAL.fullmatch(token.replace("_", "")):
         return f"an ordinate must not use digit separators; got {token!r}."
 
     if not token.isascii():

@@ -203,7 +203,7 @@ class SyntaxFault:
         The 1-based column of the fault. When the text ends early, this is the column
         just after its last token, or 1 when it has no tokens.
     token
-        The text at fault, or `None` when there is none to quote.
+        The text at fault, or `None` when the text ended early.
     detail
         What is wrong, in words for whoever wrote the text.
     """

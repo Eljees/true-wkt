@@ -52,7 +52,7 @@ them:
 | Feature | Status |
 | --- | --- |
 | Keywords in any case (Section 7.2.1: "Well known text is case insensitive") | accepted |
-| Extra whitespace between tokens, tabs included | accepted |
+| Extra whitespace between tokens: spaces, tabs, form feeds, carriage returns, or line feeds | accepted |
 | `Z`, `M`, and `ZM` tags (Sections 7.2.3 to 7.2.5) | read, and recorded as `Dim` |
 | A tag without a space before it (`POINTZ`), as in the note in Section 7.2.6 | accepted |
 | `EMPTY` for every type that true-wkt reads, with or without a tag | read |
@@ -98,7 +98,9 @@ BadOrdinate(detail="an ordinate must be a finite number; got 'nan'.")
 
 `parse()` calls that function for each ordinate in turn, and puts each `float` in the
 geometry. At the first `BadOrdinate`, it stops and returns a `SyntaxFault` with that
-`detail`, the ordinate's text, and its column.
+`detail`, the ordinate's text, and its column. It does the same at an ordinate that
+contains whitespace, e.g., a no-break space, but without calling the function, so an
+ordinate parser cannot accept one.
 
 The `true_wkt.ordinates` module provides two ordinate parsers:
 
@@ -127,6 +129,7 @@ Point(dim=<Dim.XY: ''>, coordinate=(nan, 0.0))
 | --- | --- | --- |
 | Every coordinate of a geometry contains the same ordinates, those of its tag | `_check_dimension` in `parse.py` | The rule relates one coordinate to the next, which a context-free grammar can do only with a separate set of rules for each tag. |
 | Every member of a collection has the collection's dimension | `_check_dimension` in `parse.py` | The same reason. |
+| An ordinate does not contain whitespace | `_Build.ORDINATE` in `parse.py` | The grammar leaves whitespace that it does not skip, e.g., a no-break space, in the ordinate, so that a fault can quote it. The check comes before the ordinate parser, because one that uses Python's `float` would strip most whitespace. |
 | An ordinate is a number | `decimal` in `ordinates.py` | The grammar takes everything between two delimiters as one token, so a fault can quote a bad ordinate whole. If the grammar matched only numbers, it would read the `1` of `1_000` as an ordinate, and the fault would be about the `_` rather than the whole ordinate. |
 
 The first two rules come from a note in Section 7.2.1:
@@ -162,11 +165,13 @@ means.
 
 ### The lexer that true-wkt uses
 
-> Delimiters are whitespace, `(`, `)`, and `,`. Whitespace separates tokens and is
-> otherwise insignificant. An ordinate token is the longest run of characters that are
-> not delimiters, and is checked as a `<signed numeric literal>` only once it is
-> complete. Keywords are matched without regard to case wherever the grammar expects
-> one.
+> Delimiters are skipped whitespace, `(`, `)`, and `,`. Skipped whitespace is a space,
+> tab, form feed, carriage return, or line feed. It separates tokens and is otherwise
+> insignificant. Any other whitespace, e.g., a no-break space, is part of a token, and
+> an ordinate that contains one is refused. An ordinate token is the longest run of
+> characters that are not delimiters, and is checked as a `<signed numeric literal>`
+> only once it is complete. Keywords are matched wherever the grammar expects one,
+> without regard to the case of ASCII letters. No other letter matches one of theirs.
 
 With this rule, there is exactly one way to split any text into tokens:
 
@@ -241,6 +246,7 @@ true-wkt and JTS differ on these texts:
 | `POINT(NaN NaN)`, `POINT(-Inf 0)` | accepted, and documented | refused by default, and accepted with `decimal_or_non_finite` |
 | `POINT(1d 2)`, `POINT(0x1p3 0)` | accepted, because its number is "a Java-style floating-point number", which can have a type suffix or be hexadecimal | refused, because a `<signed numeric literal>` can do neither |
 | `LINEARRING(0 0, 1 0, 1 1, 0 0)` | accepted as a documented non-standard tag | refused |
+| `POINT(1 2)` with a control character, e.g., a vertical tab, in place of the space | accepted, because every character from 0 to the space is whitespace | refused, unless the character is a tab, form feed, carriage return, or line feed |
 | `POINT(1_000 0)` | refused in the middle of the ordinate, because `_` is not part of a word | refused, with the whole ordinate quoted |
 
 For the first two rows, JTS accepts what Java reads as a number. true-wkt accepts what
@@ -297,18 +303,9 @@ refuses `POINT(. 0)` and accepts `POINT(1. 0)` and `POINT(.5 0)`.
 * **Other empty members.** The BNF accepts `EMPTY` in place of any member of a
   multilinestring or multipolygon, or any ring of a polygon. true-wkt still refuses
   those forms, e.g., `MULTILINESTRING(EMPTY, (0 0, 1 1))`.
-* **Letters outside ASCII in a keyword.** true-wkt reads `POıNT(0 0)`, with a dotless
-  `ı`, as `POINT(0 0)`, because it ignores case by Unicode's rules. The BNF's keywords
-  have only ASCII letters.
-* **Letters outside ASCII in `inf`.** With `decimal_or_non_finite`, `parse()` raises a
-  `ValueError` for `POINT(ınf 0)`, with a dotless `ı`, instead of returning a
-  `SyntaxFault`.
 * **Deeply nested collections.** `parse()` raises a `RecursionError` for a collection
   that is nested too deeply, e.g., 1,000 levels, although the BNF does not limit the
   depth.
-* **Unusual whitespace.** For a vertical tab or a no-break space, e.g., between two
-  ordinates, the fault says "unrecognized text here.", but does not quote the character,
-  which is hard to see in the text.
 
 ## Geometry rules that true-wkt does not check
 
