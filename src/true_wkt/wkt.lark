@@ -2,7 +2,7 @@
 // Section 7.2 (Simple Feature Access, Part 1), starting at <geometry tagged text>.
 //
 // It describes only the text's structure: keywords, parentheses, commas, and nesting.
-// parse.py checks two rules that are left out here:
+// parse.py checks the rules that are left out here:
 //
 //   - How many ordinates a coordinate contains, which must be the same throughout a
 //     geometry and agree with its Z, M, or ZM tag. The standard writes a separate set
@@ -11,11 +11,14 @@
 //     delimiters, so a bad ordinate stays one token that a fault can quote whole.
 //     If ORDINATE matched only numbers, it would match just the `1` of `1_000`, and
 //     the fault would be about the `_` rather than the whole ordinate.
+//   - That an ordinate does not contain whitespace. ORDINATE includes any whitespace
+//     that WS does not match, so that a fault can quote it.
 //
 // When text fits a rule, lark calls the method of `_Build` (in parse.py) with the
 // rule's name, e.g., `point(tag, body)`. The arguments are the values of the rules and
-// the ORDINATE tokens inside that rule. Fixed text in quotes, e.g., "POINT"i, does
-// not give an argument. Two notations change which method lark calls:
+// the ordinates inside that rule. `_Build.ORDINATE` gives the value of each ORDINATE
+// token. Fixed text in quotes, e.g., "POINT"i, does not give an argument. Two notations
+// change which method lark calls:
 //
 //   - `?` before a rule's name, e.g., `?ring`, passes on the rule's value without
 //     calling a method, when the rule has exactly one value.
@@ -56,7 +59,9 @@ geometries: _list{geometry}
        | _list{coord} -> coords
 _paren_point: "(" coord ")"
 
-ORDINATE: /[^\s(),]+/
+// The whitespace here is what WS matches. Any other whitespace, e.g., a no-break space,
+// becomes part of a token, so that a fault can quote it.
+ORDINATE: /[^ \t\f\r\n(),]+/
 
 // A rule rather than fixed text in the geometry rules, so that it gives an argument:
 // for `POINT EMPTY`, `_Build.empty` returns None, which `point` gets as its body.

@@ -45,6 +45,8 @@ class BadOrdinate:
 class OrdinateParser(Hashable, Protocol):
     """A function that parses one ordinate: it returns the value, or why it is not one.
 
+    `parse` refuses an ordinate that contains whitespace without calling it.
+
     It must be hashable, because `parse` caches what it builds for each ordinate parser.
     Every function is hashable. To use an instance of a dataclass that defines
     `__call__`, freeze the dataclass and give it only hashable fields, e.g., a tuple
