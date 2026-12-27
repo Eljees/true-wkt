@@ -194,21 +194,20 @@ class _Build(Transformer[Token, Geometry]):
         return Dim.XYM
 
     def coord(self, *tokens: Token) -> Coordinate:
-        values: list[float] = []
+        return tuple(self._ordinate(token) for token in tokens)
 
-        for token in tokens:
-            value = self._parse_ordinate(str(token))
+    def _ordinate(self, token: Token) -> float:
+        # A Token is a str, but its repr is `Token('ORDINATE', 'nan')`, which would show
+        # in a fault that quotes it.
+        text = str(token)
+        value = self._parse_ordinate(text)
 
-            if isinstance(value, BadOrdinate):
-                raise _OrdinateError(
-                    SyntaxFault(
-                        column=token.column or 0, token=str(token), detail=value.detail
-                    )
-                )
+        if isinstance(value, BadOrdinate):
+            raise _OrdinateError(
+                SyntaxFault(column=token.column or 0, token=text, detail=value.detail)
+            )
 
-            values.append(value)
-
-        return tuple(values)
+        return value
 
     def coords(self, *coords: Coordinate) -> tuple[Coordinate, ...]:
         return coords
