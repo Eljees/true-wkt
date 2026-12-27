@@ -102,7 +102,7 @@ def decimal(token: str) -> float | BadOrdinate:
     >>> decimal("1_000")
     BadOrdinate(detail="an ordinate must not use digit separators; got '1_000'.")
     >>> decimal("١٢")
-    BadOrdinate(detail="an ordinate must use ASCII digits; got '١٢'.")
+    BadOrdinate(detail="an ordinate must use only ASCII characters; got '١٢'.")
     """
     if _DECIMAL.fullmatch(token):
         return float(token)
@@ -179,6 +179,6 @@ def _diagnose(token: str) -> str:
         return f"an ordinate must not use digit separators; got {token!r}."
 
     if not token.isascii():
-        return f"an ordinate must use ASCII digits; got {token!r}."
+        return f"an ordinate must use only ASCII characters; got {token!r}."
 
     return f"an ordinate must be a number; got {token!r}."
