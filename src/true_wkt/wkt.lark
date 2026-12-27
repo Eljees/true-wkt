@@ -56,7 +56,9 @@ geometries: _list{geometry}
        | _list{coord} -> coords
 _paren_point: "(" coord ")"
 
-ORDINATE: /[^\s(),]+/
+// Exclude only the whitespace that common.WS skips. Other space characters must
+// stay in the token so that an ordinate fault can quote them.
+ORDINATE: /[^ \t\f\r\n(),]+/
 
 // A rule rather than fixed text in the geometry rules, so that it gives an argument:
 // for `POINT EMPTY`, `_Build.empty` returns None, which `point` gets as its body.

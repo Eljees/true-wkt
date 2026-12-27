@@ -26,6 +26,7 @@ from true_wkt.model import (
 from true_wkt.ordinates import BadOrdinate, decimal_or_non_finite
 from true_wkt.parse import (
     _GRAMMAR,  # pyright: ignore[reportPrivateUsage]
+    _syntax_fault,  # pyright: ignore[reportPrivateUsage]
     parse,
 )
 
@@ -512,16 +513,33 @@ def test_refuses_text_that_is_almost_wkt(wkt: str, expected: SyntaxFault) -> Non
     assert parse(wkt) == expected
 
 
-def test_locates_a_vertical_tab() -> None:
-    """A vertical tab between two ordinates gets a fault at its column.
+@pytest.mark.parametrize(
+    ("token", "reason"),
+    [
+        ("1\v2", "an ordinate must be a number"),
+        ("0\u00a00", "an ordinate must use only ASCII characters"),
+    ],
+    ids=["vertical-tab", "no-break-space"],
+)
+def test_quotes_unusual_whitespace(token: str, reason: str) -> None:
+    """A fault quotes the whole token so the invisible character is identifiable.
 
-    The test checks only the column, because the fault does not quote the character,
-    which `docs/conformance.md` lists as a known defect.
+    Treating all whitespace as a delimiter would leave the offending character
+    outside any token and report only its column.
     """
-    parsed = parse("POINT(1\v2)")
+    expected = SyntaxFault(7, token, f"{reason}; got {token!r}.")
+    assert parse(f"POINT({token})") == expected
 
-    assert isinstance(parsed, SyntaxFault)
-    assert parsed.column == 8
+
+def test_describes_a_lexer_error_without_a_token() -> None:
+    """Keep the column even when the lexer cannot supply a token to quote.
+
+    The grammar now includes unusual whitespace in ordinate tokens, so it no
+    longer produces this kind of error for a vertical tab.
+    """
+    error = lark.UnexpectedInput()
+    error.column = 8
+    assert _syntax_fault(error) == SyntaxFault(8, None, "unrecognized text here.")
 
 
 @pytest.mark.parametrize(

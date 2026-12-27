@@ -165,6 +165,10 @@ means.
 > complete. Keywords are matched without regard to case wherever the grammar expects
 > one.
 
+Whitespace here means a space, tab, form feed, carriage return, or line feed.
+A vertical tab or a no-break space between two digits stays in the ordinate
+token, so the fault quotes the token and shows the character as an escape.
+
 With this rule, there is exactly one way to split any text into tokens:
 
 | Text | Read literally | With this lexer |
@@ -305,9 +309,6 @@ refuses `POINT(. 0)` and accepts `POINT(1. 0)` and `POINT(.5 0)`.
 * **Deeply nested collections.** `parse()` raises a `RecursionError` for a collection
   that is nested too deeply, e.g., 1,000 levels, although the BNF does not limit the
   depth.
-* **Unusual whitespace.** For a vertical tab or a no-break space, e.g., between two
-  ordinates, the fault says "unrecognized text here.", but does not quote the character,
-  which is hard to see in the text.
 
 ## Geometry rules that true-wkt does not check
 
