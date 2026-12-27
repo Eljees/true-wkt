@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 import sys
 import time
 from typing import TYPE_CHECKING
@@ -23,9 +24,10 @@ from true_wkt.model import (
     Polygon,
     SyntaxFault,
 )
-from true_wkt.ordinates import BadOrdinate, decimal_or_non_finite
+from true_wkt.ordinates import BadOrdinate, decimal, decimal_or_non_finite
 from true_wkt.parse import (
     _GRAMMAR,  # pyright: ignore[reportPrivateUsage]
+    _parser_for,  # pyright: ignore[reportPrivateUsage]
     parse,
 )
 
@@ -375,7 +377,28 @@ def test_no_two_grammar_rules_compete_for_the_same_text() -> None:
     Without it, lark picks one of the rules without saying so, and a text could be read
     in a way that nobody chose.
     """
-    lark.Lark(_GRAMMAR, start="geometry", parser="lalr", strict=True)
+    lark.Lark(
+        _GRAMMAR,
+        start="geometry",
+        parser="lalr",
+        strict=True,
+        g_regex_flags=re.ASCII,
+    )
+
+
+def test_every_character_is_skipped_or_part_of_a_token() -> None:
+    """The grammar does not leave out any character, so `parse` can quote each one.
+
+    A character that no token can contain would make `parse` raise, although it promises
+    a fault.
+    """
+    text = "".join(map(chr, range(sys.maxunicode + 1)))
+    tokens = "".join(
+        _parser_for(decimal).lex(text)  # pyright: ignore[reportUnknownMemberType]
+    )
+
+    # A failure would print more than a million characters, so compare what differs.
+    assert set(text) - set(tokens) == set(" \t\f\r\n")
 
 
 def test_nests_collections() -> None:
@@ -522,16 +545,89 @@ def test_refuses_text_that_is_almost_wkt(wkt: str, expected: SyntaxFault) -> Non
     assert parse(wkt) == expected
 
 
-def test_locates_a_vertical_tab() -> None:
-    """A vertical tab between two ordinates gets a fault at its column.
+@pytest.mark.parametrize(
+    ("wkt", "expected"),
+    [
+        (
+            "POINT(1\u00a02)",
+            SyntaxFault(
+                7,
+                "1\u00a02",
+                "unexpected whitespace in '1\\xa02'.",
+            ),
+        ),
+        ("POINT\u00a0(1 2)", SyntaxFault(6, "\u00a0", "unexpected '\\xa0' here.")),
+        (
+            "MULTIPOINT(\u00a0(1 2))",
+            SyntaxFault(12, "\u00a0", "unexpected whitespace in '\\xa0'."),
+        ),
+    ],
+    ids=[
+        "no-break-space",
+        "no-break-space-after-a-keyword",
+        "no-break-space-before-a-parenthesis",
+    ],
+)
+def test_quotes_whitespace_that_it_does_not_skip(
+    wkt: str, expected: SyntaxFault
+) -> None:
+    """The fault quotes the character, which is hard to see where the text is shown."""
+    assert parse(wkt) == expected
 
-    The test checks only the column, because the fault does not quote the character,
-    which `docs/conformance.md` lists as a known defect.
+
+@pytest.mark.parametrize(
+    ("wkt", "expected"),
+    [
+        (
+            "POINT(1_0 2",
+            SyntaxFault(
+                7, "1_0", "an ordinate must not use digit separators; got '1_0'."
+            ),
+        ),
+        (
+            "MULTIPOINT(x(1 2))",
+            SyntaxFault(12, "x", "an ordinate must be a number; got 'x'."),
+        ),
+    ],
+    ids=[
+        "digit-separator-then-the-end",
+        "letter-then-a-parenthesis",
+    ],
+)
+def test_reports_a_bad_ordinate_before_a_later_mistake(
+    wkt: str, expected: SyntaxFault
+) -> None:
+    """A bad ordinate gets the fault, even when a later mistake follows it.
+
+    Otherwise, whoever wrote the text would learn about the bad ordinate only after
+    fixing what follows it.
     """
-    parsed = parse("POINT(1\v2)")
+    assert parse(wkt) == expected
 
-    assert isinstance(parsed, SyntaxFault)
-    assert parsed.column == 8
+
+def test_skips_or_refuses_every_whitespace_character() -> None:
+    """No whitespace reaches the ordinate parser, and none makes `parse` raise.
+
+    Python's `float` strips most whitespace, so a caller's parser that uses it would
+    read an ordinate that contains some. The grammar lists the whitespace that it skips
+    twice, in `WS` and in `ORDINATE`, and a character that only `ORDINATE` lists would
+    make `parse` raise.
+    """
+    whitespace = [c for c in map(chr, range(sys.maxunicode + 1)) if c.isspace()]
+    parsed = {c: parse(f"POINT({c}1 2)", parse_ordinate=float) for c in whitespace}
+
+    assert parsed == {
+        c: (
+            Point(Dim.XY, (1, 2))
+            if c in " \t\f\r\n"
+            else SyntaxFault(
+                7,
+                f"{c}1",
+                f"unexpected whitespace in {c + '1'!r}.",
+            )
+        )
+        for c in whitespace
+    }
 
 
 @pytest.mark.parametrize(
@@ -644,6 +740,41 @@ def test_the_non_finite_extension_accepts_no_other_word(token: str) -> None:
 
     assert isinstance(parsed, SyntaxFault)
     assert parsed.token == token
+
+
+@pytest.mark.parametrize(
+    ("wkt", "expected"),
+    [
+        (
+            "PO\u0131NT(0 0)",
+            SyntaxFault(1, "PO\u0131NT", "unexpected 'PO\u0131NT' here."),
+        ),
+        (
+            "LINE\u017fTRING(0 0)",
+            SyntaxFault(1, "LINE\u017fTRING", "unexpected 'LINE\u017fTRING' here."),
+        ),
+        (
+            "POINT(\u0131nf 0)",
+            SyntaxFault(
+                7,
+                "\u0131nf",
+                "an ordinate must use only ASCII characters; got '\u0131nf'.",
+            ),
+        ),
+    ],
+    ids=[
+        "keyword-dotless-i",
+        "keyword-long-s",
+        "inf-dotless-i",
+    ],
+)
+def test_ignores_case_only_for_ascii_letters(wkt: str, expected: SyntaxFault) -> None:
+    """A letter outside ASCII never matches an ASCII letter of a word.
+
+    By Unicode's rules for ignoring case, these letters match `I` and `S`, but the
+    standard's keywords have only ASCII letters, and Python's `float` raises for them.
+    """
+    assert parse(wkt, parse_ordinate=decimal_or_non_finite) == expected
 
 
 def test_reads_each_ordinate_with_the_callers_parser() -> None:

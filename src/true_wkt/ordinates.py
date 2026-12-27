@@ -25,7 +25,9 @@ from typing import Protocol
 # quadratic in its length. The text may come from an untrusted source, so that would let
 # one long token tie up the process.
 _DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
-_NON_FINITE = re.compile(r"[+-]?(?:nan|inf(?:inity)?)", re.IGNORECASE)
+# Without ASCII, IGNORECASE also matches letters that `float` raises for, e.g., a
+# dotless i (U+0131) as the `i` of `inf`.
+_NON_FINITE = re.compile(r"[+-]?(?:nan|inf(?:inity)?)", re.IGNORECASE | re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,8 @@ class BadOrdinate:
 
 class OrdinateParser(Hashable, Protocol):
     """A function that parses one ordinate: it returns the value, or why it is not one.
+
+    `parse` refuses an ordinate that contains whitespace without calling it.
 
     It must be hashable, because `parse` caches what it builds for each ordinate parser.
     Every function is hashable. To use an instance of a dataclass that defines
