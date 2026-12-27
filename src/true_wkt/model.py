@@ -39,6 +39,11 @@ class Dim(Enum):
     value that the application defines, often time) under `M`.
 
     Each member's value is its tag, which is empty for `XY`.
+
+    Examples
+    --------
+    >>> [dim.value for dim in Dim]
+    ['', 'Z', 'M', 'ZM']
     """
 
     XY = ""
