@@ -94,7 +94,7 @@ def parse(text: str, *, parse_ordinate: OrdinateParser = decimal) -> Parsed:
     Text that is not Well-Known Text gives a fault with its position:
 
     >>> parse("POINT(0")
-    SyntaxFault(column=7, token=None,
+    SyntaxFault(column=8, token=None,
         detail='the text ended early; a geometry is unfinished here.')
 
     A fault quotes a bad ordinate whole:
@@ -143,7 +143,9 @@ def _syntax_fault(fault: UnexpectedInput) -> SyntaxFault:
     # The type, because the text itself can contain "$END".
     if token.type == "$END":
         return SyntaxFault(
-            column=fault.column,
+            # lark gives the end of the text the last token's position, or no
+            # end_column when the text has no tokens.
+            column=token.end_column or 1,
             token=None,
             detail="the text ended early; a geometry is unfinished here.",
         )

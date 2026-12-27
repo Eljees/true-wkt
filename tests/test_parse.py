@@ -329,8 +329,13 @@ def test_an_overflowing_literal_becomes_infinity() -> None:
 
 @pytest.mark.parametrize(
     ("wkt", "column"),
-    [("POINT(0", 7), ("POINT(0 0)junk", 11), ("TRIANGLE(0 0)", 1)],
-    ids=["unfinished", "trailing", "unknown-keyword"],
+    [
+        ("POINT(0", 8),
+        ("POINT(123456", 13),
+        ("POINT(0 0)junk", 11),
+        ("TRIANGLE(0 0)", 1),
+    ],
+    ids=["unfinished", "unfinished-long-token", "trailing", "unknown-keyword"],
 )
 def test_locates_a_syntax_fault(wkt: str, column: int) -> None:
     """The column points at the fault, so whoever wrote the text can find it."""

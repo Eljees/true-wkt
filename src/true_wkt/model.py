@@ -194,7 +194,8 @@ class SyntaxFault:
     Attributes
     ----------
     column
-        The 1-based column of the fault.
+        The 1-based column of the fault. When the text ends early, this is the column
+        just after its last token, or 1 when it has no tokens.
     token
         The text at fault, or `None` when there is none to quote.
     detail
