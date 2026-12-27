@@ -298,7 +298,13 @@ def _parser_for(parse_ordinate: OrdinateParser) -> Lark:
         The parser, which builds geometries as it reads.
     """
     return Lark(
-        _GRAMMAR, start="geometry", parser="lalr", transformer=_Build(parse_ordinate)
+        _GRAMMAR,
+        start="geometry",
+        parser="lalr",
+        transformer=_Build(parse_ordinate),
+        # Without this, a keyword also matches letters outside ASCII, e.g., a dotless i
+        # (U+0131) as the `I` of `POINT`.
+        g_regex_flags=re.ASCII,
     )
 
 

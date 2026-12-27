@@ -25,7 +25,9 @@ from typing import Protocol
 # quadratic in its length. The text may come from an untrusted source, so that would let
 # one long token tie up the process.
 _DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
-_NON_FINITE = re.compile(r"[+-]?(?:nan|inf(?:inity)?)", re.IGNORECASE)
+# Without ASCII, IGNORECASE also matches letters that `float` raises for, e.g., a
+# dotless i (U+0131) as the `i` of `inf`.
+_NON_FINITE = re.compile(r"[+-]?(?:nan|inf(?:inity)?)", re.IGNORECASE | re.ASCII)
 _UNDERSCORE_BETWEEN_DIGITS = re.compile(r"[0-9]_[0-9]")
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 import sys
 import time
 from typing import TYPE_CHECKING
@@ -366,7 +367,13 @@ def test_no_two_grammar_rules_compete_for_the_same_text() -> None:
     Without it, lark picks one of the rules without saying so, and a text could be read
     in a way that nobody chose.
     """
-    lark.Lark(_GRAMMAR, start="geometry", parser="lalr", strict=True)
+    lark.Lark(
+        _GRAMMAR,
+        start="geometry",
+        parser="lalr",
+        strict=True,
+        g_regex_flags=re.ASCII,
+    )
 
 
 def test_every_character_is_skipped_or_part_of_a_token() -> None:
@@ -723,6 +730,41 @@ def test_the_non_finite_extension_accepts_no_other_word(token: str) -> None:
 
     assert isinstance(parsed, SyntaxFault)
     assert parsed.token == token
+
+
+@pytest.mark.parametrize(
+    ("wkt", "expected"),
+    [
+        (
+            "PO\u0131NT(0 0)",
+            SyntaxFault(1, "PO\u0131NT", "unexpected 'PO\u0131NT' here."),
+        ),
+        (
+            "LINE\u017fTRING(0 0)",
+            SyntaxFault(1, "LINE\u017fTRING", "unexpected 'LINE\u017fTRING' here."),
+        ),
+        (
+            "POINT(\u0131nf 0)",
+            SyntaxFault(
+                7,
+                "\u0131nf",
+                "an ordinate must use only ASCII characters; got '\u0131nf'.",
+            ),
+        ),
+    ],
+    ids=[
+        "keyword-dotless-i",
+        "keyword-long-s",
+        "inf-dotless-i",
+    ],
+)
+def test_ignores_case_only_for_ascii_letters(wkt: str, expected: SyntaxFault) -> None:
+    """A letter outside ASCII never matches an ASCII letter of a word.
+
+    By Unicode's rules for ignoring case, these letters match `I` and `S`, but the
+    standard's keywords have only ASCII letters, and Python's `float` raises for them.
+    """
+    assert parse(wkt, parse_ordinate=decimal_or_non_finite) == expected
 
 
 def test_reads_each_ordinate_with_the_callers_parser() -> None:

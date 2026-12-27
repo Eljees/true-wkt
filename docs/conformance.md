@@ -167,8 +167,8 @@ means.
 > insignificant. Any other whitespace, e.g., a no-break space, is part of a token, and
 > an ordinate that contains one is refused. An ordinate token is the longest run of
 > characters that are not delimiters, and is checked as a `<signed numeric literal>`
-> only once it is complete. Keywords are matched without regard to case wherever the
-> grammar expects one.
+> only once it is complete. Keywords are matched wherever the grammar expects one,
+> without regard to the case of ASCII letters. No other letter matches one of theirs.
 
 With this rule, there is exactly one way to split any text into tokens:
 
@@ -302,12 +302,6 @@ refuses `POINT(. 0)` and accepts `POINT(1. 0)` and `POINT(.5 0)`.
   of a multipoint, multilinestring, or multipolygon, or any ring of a polygon, e.g.,
   `MULTIPOINT(EMPTY, (1 1))`. true-wkt refuses it, which is a defect rather than a
   choice, because it reads `POINT EMPTY`.
-* **Letters outside ASCII in a keyword.** true-wkt reads `POıNT(0 0)`, with a dotless
-  `ı`, as `POINT(0 0)`, because it ignores case by Unicode's rules. The BNF's keywords
-  have only ASCII letters.
-* **Letters outside ASCII in `inf`.** With `decimal_or_non_finite`, `parse()` raises a
-  `ValueError` for `POINT(ınf 0)`, with a dotless `ı`, instead of returning a
-  `SyntaxFault`.
 * **Deeply nested collections.** `parse()` raises a `RecursionError` for a collection
   that is nested too deeply, e.g., 1,000 levels, although the BNF does not limit the
   depth.
