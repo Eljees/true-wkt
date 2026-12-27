@@ -397,9 +397,13 @@ def test_rejects_a_long_malformed_value_in_linear_time(
 
     for count in (500, 5000):
         wkt = start + repeated * count + end
-        began = time.perf_counter()
+        # A busy machine can pause this process while it runs others. process_time
+        # counts only the CPU time that this process uses. perf_counter would also count
+        # the pause, so a pause during either parse would change the ratio, although the
+        # parser would do no more work.
+        began = time.process_time()
         parse(wkt)
-        elapsed.append(time.perf_counter() - began)
+        elapsed.append(time.process_time() - began)
 
     # The second text is 10 times as long, so it takes about 10 times as long to refuse
     # in linear time, and about 100 times in quadratic time. 40 is between the two, with
