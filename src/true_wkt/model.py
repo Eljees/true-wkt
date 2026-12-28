@@ -100,8 +100,9 @@ class Polygon:
         Which ordinates each coordinate contains.
     rings
         The boundary rings as `(exterior, *interiors)`, or an empty tuple for
-        `POLYGON EMPTY`. Whether each ring is closed is a rule about the geometry
-        rather than the text, so the parser does not check it.
+        `POLYGON EMPTY`. Each empty ring occupies its own place as `()`. Whether
+        each ring is closed is a rule about the geometry rather than the text, so
+        the parser does not check it.
     """
 
     dim: Dim
@@ -135,7 +136,7 @@ class MultiLineString:
         Which ordinates each coordinate contains.
     lines
         Each path's vertices in order, or an empty tuple for
-        `MULTILINESTRING EMPTY`.
+        `MULTILINESTRING EMPTY`. Each empty path occupies its own place as `()`.
     """
 
     dim: Dim
@@ -152,7 +153,8 @@ class MultiPolygon:
         Which ordinates each coordinate contains.
     surfaces
         Each surface's rings as `(exterior, *interiors)`, or an empty tuple for
-        `MULTIPOLYGON EMPTY`.
+        `MULTIPOLYGON EMPTY`. An empty surface is `()`, and a surface with one
+        empty ring is `((),)`.
     """
 
     dim: Dim

@@ -56,6 +56,7 @@ them:
 | `Z`, `M`, and `ZM` tags (Sections 7.2.3 to 7.2.5) | read, and recorded as `Dim` |
 | A tag without a space before it (`POINTZ`), as in the note in Section 7.2.6 | accepted |
 | `EMPTY` for every type that true-wkt reads, with or without a tag | read |
+| `EMPTY` for a ring of a polygon, a line of a multilinestring, or a polygon of a multipolygon (Section 7.2.2) | read as an empty tuple in its original position |
 | Three ordinates without a tag, which is not in the BNF | accepted by default, which is a known defect, and read as `Z` |
 | Four ordinates without a tag, which is not in the BNF | accepted by default, which is a known defect, and read as `ZM` |
 | A collection without a tag whose members have one, e.g., `GEOMETRYCOLLECTION(POINT Z (1 2 3))`, which is not in the BNF | accepted by default, which is a known defect, and read as if the collection had the same tag |
@@ -300,9 +301,6 @@ refuses `POINT(. 0)` and accepts `POINT(1. 0)` and `POINT(.5 0)`.
   tag. It should refuse all three unless the caller asks for them, as it does for `nan`.
   The geometry does not show which form the text used, so a caller cannot refuse them
   afterward.
-* **Other empty members.** The BNF accepts `EMPTY` in place of any member of a
-  multilinestring or multipolygon, or any ring of a polygon. true-wkt still refuses
-  those forms, e.g., `MULTILINESTRING(EMPTY, (0 0, 1 1))`.
 * **Deeply nested collections.** `parse()` raises a `RecursionError` for a collection
   that is nested too deeply, e.g., 1,000 levels, although the BNF does not limit the
   depth.
