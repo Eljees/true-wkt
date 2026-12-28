@@ -46,9 +46,11 @@ _list{item}: item ("," item)*
 
 coord: ORDINATE+
 coords: _list{coord}
-?ring: "(" coords ")"
+// A line or ring can be EMPTY, as can a whole surface (Section 7.2.2).
+// Calling coords or rings with no arguments keeps an empty tuple in the list.
+?ring: "(" coords ")" | "EMPTY"i -> coords
 rings: _list{ring}
-?surface: "(" rings ")"
+?surface: "(" rings ")" | "EMPTY"i -> rings
 surfaces: _list{surface}
 geometries: _list{geometry}
 

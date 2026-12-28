@@ -167,6 +167,50 @@ def test_parses_empty_in_every_type_and_tag(
 @pytest.mark.parametrize(
     ("wkt", "expected"),
     [
+        ("POLYGON((0 0, 1 1), EMPTY)", Polygon(Dim.XY, (((0, 0), (1, 1)), ()))),
+        ("POLYGON Z (EMPTY, (1 2 3))", Polygon(Dim.XYZ, ((), ((1, 2, 3),)))),
+        (
+            "MULTILINESTRING Z (empty, (0 0 1, 1 1 2), EMPTY)",
+            MultiLineString(Dim.XYZ, ((), ((0, 0, 1), (1, 1, 2)), ())),
+        ),
+        ("MULTILINESTRING M (EMPTY, EMPTY)", MultiLineString(Dim.XYM, ((), ()))),
+        ("MULTIPOLYGON(EMPTY)", MultiPolygon(Dim.XY, ((),))),
+        ("MULTIPOLYGON Z ((EMPTY))", MultiPolygon(Dim.XYZ, (((),),))),
+        (
+            "MULTIPOLYGON ZM (EMPTY, (EMPTY), (EMPTY, (1 2 3 4)))",
+            MultiPolygon(Dim.XYZM, ((), ((),), ((), ((1, 2, 3, 4),)))),
+        ),
+    ],
+    ids=[
+        "empty-interior-ring",
+        "empty-exterior-ring",
+        "empty-lines",
+        "tagged-empty-lines",
+        "empty-surface",
+        "empty-ring-in-surface",
+        "empty-surface-and-rings",
+    ],
+)
+def test_keeps_empty_rings_lines_and_surfaces(wkt: str, expected: Geometry) -> None:
+    """Empty members keep their places without deciding the dimension.
+
+    A surface with one empty ring differs from an empty surface.
+    """
+    assert parse(wkt) == expected
+
+
+def test_checks_dimensions_across_empty_lines() -> None:
+    """Empty lines neither hide a mismatch nor count toward the coordinate index."""
+    detail = "every coordinate must carry 3 ordinates for XYZ; coordinate 1 carries 2."
+
+    assert parse("MULTILINESTRING Z (EMPTY, (0 0 1), EMPTY, (1 2))") == ModelFault(
+        rule="uniform dimension", detail=detail
+    )
+
+
+@pytest.mark.parametrize(
+    ("wkt", "expected"),
+    [
         ("POINT(0 0)", Dim.XY),
         ("POINT Z (0 0 5)", Dim.XYZ),
         ("POINT M (0 0 9)", Dim.XYM),
